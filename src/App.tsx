@@ -43,6 +43,7 @@ import WalletTab from './components/WalletTab';
 import QrScannerOverlay from './components/QrScannerOverlay';
 import SplashScreen from './components/SplashScreen';
 import HomePage from './components/HomePage';
+import FloatingNavbar from './components/FloatingNavbar';
 
 export default function App() {
   const [showSplash, setShowSplash] = useState<boolean>(true);
@@ -408,7 +409,7 @@ export default function App() {
             </div>
 
             {/* Smart Screen Canvas Body */}
-            <div className="flex-grow flex flex-col pt-7 pb-16 relative overflow-hidden" id="simulated-touch-screen">
+            <div className="flex-grow flex flex-col pt-7 pb-0 relative overflow-hidden" id="simulated-touch-screen">
               
               {/* ANIMATED OPENING SPLASH SCREEN OVERLAY */}
               <AnimatePresence>
@@ -545,7 +546,7 @@ export default function App() {
                       <motion.div 
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
-                        className="absolute inset-0 pt-7 pb-16 flex flex-col"
+                        className="absolute inset-0 pt-7 flex flex-col"
                       >
                         <HomePage 
                           onSelectCategory={(cat) => {
@@ -562,7 +563,7 @@ export default function App() {
                       <motion.div 
                         initial={{ opacity: 0, scale: 0.98 }}
                         animate={{ opacity: 1, scale: 1 }}
-                        className="flex flex-col h-full p-5 overflow-y-auto no-scrollbar"
+                        className="flex flex-col h-full px-5 pt-5 pb-28 overflow-y-auto no-scrollbar"
                       >
                         {/* UPPER CONTROL HEADER */}
                         <div className="flex items-center justify-between pb-4 shrink-0" id="mtc-passes-header">
@@ -610,7 +611,7 @@ export default function App() {
                       <motion.div 
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
-                        className="absolute inset-0 pt-7 pb-16 flex flex-col"
+                        className="absolute inset-0 pt-7 flex flex-col"
                       >
                         <LiveMap />
                       </motion.div>
@@ -621,7 +622,7 @@ export default function App() {
                       <motion.div 
                         initial={{ opacity: 0, y: 15 }}
                         animate={{ opacity: 1, y: 0 }}
-                        className="absolute inset-x-0 top-7 bottom-16 flex flex-col"
+                        className="absolute inset-x-0 top-7 bottom-0 flex flex-col overflow-y-auto no-scrollbar"
                       >
                         <TicketSimulator />
                       </motion.div>
@@ -632,7 +633,7 @@ export default function App() {
                       <motion.div 
                         initial={{ opacity: 0, x: 15 }}
                         animate={{ opacity: 1, x: 0 }}
-                        className="absolute inset-x-0 top-7 bottom-16 flex flex-col"
+                        className="absolute inset-x-0 top-7 bottom-0 flex flex-col overflow-y-auto no-scrollbar"
                       >
                         <ProfileTab 
                           user={user} 
@@ -650,7 +651,7 @@ export default function App() {
                       <motion.div 
                         initial={{ opacity: 0, y: 15 }}
                         animate={{ opacity: 1, y: 0 }}
-                        className="absolute inset-x-0 top-7 bottom-16 flex flex-col p-5 overflow-y-auto no-scrollbar"
+                        className="absolute inset-x-0 top-7 bottom-0 flex flex-col px-5 pt-5 pb-28 overflow-y-auto no-scrollbar"
                       >
                         <WalletTab 
                           balance={walletBalance} 
@@ -673,83 +674,12 @@ export default function App() {
                     )}
                   </div>
 
-                  {/* PERSISTENT STICKY BOTTOM UTILITY NAVIGATION BAR (Exact match of attached screenshots) */}
-                  <div 
-                    className="absolute bottom-0 inset-x-0 h-16 bg-white border-t border-slate-200/90 flex justify-around items-center z-40 select-none shadow-[0_-4px_20px_rgba(0,0,0,0.03)]"
-                    id="sticky-bottom-nav"
-                  >
-                    {/* 1. Home button */}
-                    <button 
-                      onClick={() => setActiveTab('home')}
-                      className={`flex flex-col items-center justify-center w-12 h-12 transition-all cursor-pointer ${
-                        activeTab === 'home' ? 'text-[#ff3b30] font-black' : 'text-slate-500 hover:text-slate-800'
-                      }`}
-                    >
-                      <Home className="w-5 h-5 stroke-[2.2]" />
-                      <span className="text-[10px] font-sans font-bold mt-0.5">Home</span>
-                    </button>
-
-                    {/* 2. Passes button with numeric notification badge */}
-                    <button 
-                      onClick={() => setActiveTab('passes')}
-                      className={`relative flex flex-col items-center justify-center w-12 h-12 transition-all cursor-pointer ${
-                        activeTab === 'passes' ? 'text-[#ff3b30] font-black' : 'text-slate-500 hover:text-slate-800'
-                      }`}
-                    >
-                      {/* Arc Pass Icon SVG matching screenshot */}
-                      <svg viewBox="0 0 24 24" className="w-5 h-5 fill-none stroke-current stroke-[2.2]">
-                        <path d="M 3 10 C 3 6 6 4 12 4 C 18 4 21 6 21 10 L 21 18 C 21 19 20 20 19 20 L 5 20 C 4 20 3 19 3 18 Z" />
-                        <line x1="8" y1="9" x2="16" y2="9" />
-                      </svg>
-                      <span className="text-[10px] font-sans font-bold mt-0.5">Passes</span>
-                      
-                      {/* Red alert bubble numeric "1" */}
-                      <div className="absolute top-0.5 right-1.5 bg-[#df3d3d] text-white font-sans text-[8px] font-black w-3.5 h-3.5 rounded-full flex items-center justify-center shadow">
-                        1
-                      </div>
-                    </button>
-
-                    {/* 3. Live tracking button */}
-                    <button 
-                      onClick={() => setActiveTab('live')}
-                      className={`flex flex-col items-center justify-center w-12 h-12 transition-all cursor-pointer ${
-                        activeTab === 'live' ? 'text-[#ff3b30] font-black' : 'text-slate-500 hover:text-slate-800'
-                      }`}
-                    >
-                      {/* Circle target live icon */}
-                      <svg viewBox="0 0 24 24" className="w-5 h-5 fill-none stroke-current stroke-[2.2]">
-                        <circle cx="12" cy="12" r="8" />
-                        <circle cx="12" cy="12" r="3" fill="currentColor" />
-                      </svg>
-                      <span className="text-[10px] font-sans font-bold mt-0.5">Live</span>
-                    </button>
-
-                    {/* 4. Ticket dispenser button */}
-                    <button 
-                      onClick={() => setActiveTab('ticket')}
-                      className={`flex flex-col items-center justify-center w-12 h-12 transition-all cursor-pointer ${
-                        activeTab === 'ticket' ? 'text-[#ff3b30] font-black' : 'text-slate-500 hover:text-slate-800'
-                      }`}
-                    >
-                      {/* Ticket Notch Icon matching screenshot */}
-                      <svg viewBox="0 0 24 24" className="w-5 h-5 fill-none stroke-current stroke-[2.2]">
-                        <path d="M 4 6 L 20 6 L 20 10 C 18.5 10 18.5 14 20 14 L 20 18 L 4 18 L 4 14 C 5.5 14 5.5 10 4 10 Z" />
-                        <line x1="9" y1="12" x2="15" y2="12" strokeDasharray="1.5 1.5" />
-                      </svg>
-                      <span className="text-[10px] font-sans font-bold mt-0.5">Ticket</span>
-                    </button>
-
-                    {/* 5. Profile setup button */}
-                    <button 
-                      onClick={() => setActiveTab('profile')}
-                      className={`flex flex-col items-center justify-center w-12 h-12 transition-all cursor-pointer ${
-                        activeTab === 'profile' ? 'text-[#ff3b30] font-black' : 'text-slate-500 hover:text-slate-800'
-                      }`}
-                    >
-                      <User className="w-5 h-5 stroke-[2.2]" />
-                      <span className="text-[10px] font-sans font-bold mt-0.5">Profile</span>
-                    </button>
-                  </div>
+                  {/* FLOATING ANDROID BOTTOM NAVIGATION BAR */}
+                  <FloatingNavbar
+                    activeTab={activeTab}
+                    onChangeTab={setActiveTab}
+                    passBadgeCount={1}
+                  />
 
                   {/* OVERLAYS & DRAWER COMPONENTS */}
                   <AnimatePresence>

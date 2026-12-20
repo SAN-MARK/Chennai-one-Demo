@@ -379,7 +379,7 @@ export default function LiveMap({ onBackToPasses }: LiveMapProps) {
       </div>
 
       {/* FOOTER DETAIL CARD: Displays selected Bus info or selected route details */}
-      <div className="p-4 bg-white border-t border-slate-200 shrink-0" id="live-map-footer-card">
+      <div className="px-4 pt-4 pb-24 bg-white border-t border-slate-200 shrink-0" id="live-map-footer-card">
         {selectedBus ? (
           <div className="space-y-3">
             <div className="flex justify-between items-start">

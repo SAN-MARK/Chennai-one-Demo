@@ -74,7 +74,7 @@ export default function HomePage({ onSelectCategory, onNavigateToTab }: HomePage
       </div>
 
       {/* BOTTOM SHEET / DRAWER MATCHING SCREENSHOT */}
-      <div className="flex-grow bg-[#f8f9fa] rounded-t-[32px] -mt-6 z-10 px-4 pt-2 pb-20 flex flex-col justify-between overflow-y-auto no-scrollbar shadow-[0_-10px_30px_rgba(0,0,0,0.08)]">
+      <div className="flex-grow bg-[#f8f9fa] rounded-t-[32px] -mt-6 z-10 px-4 pt-2 pb-28 flex flex-col justify-between overflow-y-auto no-scrollbar shadow-[0_-10px_30px_rgba(0,0,0,0.08)]">
         
         {/* Rounded Drag Handle */}
         <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto my-1 shrink-0" />

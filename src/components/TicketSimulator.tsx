@@ -95,7 +95,7 @@ export default function TicketSimulator() {
   };
 
   return (
-    <div className="flex flex-col min-h-full bg-[#f8f9fa] text-slate-800 p-4 font-sans select-none pb-24 overflow-y-auto no-scrollbar">
+    <div className="flex flex-col min-h-full bg-[#f8f9fa] text-slate-800 p-4 font-sans select-none pb-28 overflow-y-auto no-scrollbar">
       
       {/* Toast Alert */}
       {toastMsg && (

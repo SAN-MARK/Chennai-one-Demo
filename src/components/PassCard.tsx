@@ -233,11 +233,11 @@ export default function PassCard({ pass, onRenewClick, onPhotoUpload, isOffline 
 
           {/* Pass Number and Subtitles Centered */}
           <div className="text-center flex flex-col items-center justify-center">
-            <h3 className="font-sans font-bold text-slate-900 text-lg md:text-xl tracking-wide flex items-center justify-center gap-1.5" id="pass-number-text">
-              PASS NO: <span className="text-slate-950 font-mono tracking-tight">{pass.passNo}</span>
+            <h3 className="font-sans font-extrabold text-[#051336] text-lg md:text-xl tracking-tight flex items-center justify-center gap-1.5" id="pass-number-text">
+              PASS NO: <span className="text-[#051336] font-black tracking-tight">{pass.passNo}</span>
             </h3>
             {/* Tamil Description */}
-            <p className="text-[10px] md:text-[11px] font-sans font-medium text-slate-900 mt-1 max-w-[220px] leading-tight text-center opacity-90">
+            <p className="text-[12px] md:text-[13px] font-extrabold text-[#051336] mt-0.5 max-w-[240px] leading-snug text-center opacity-95 tracking-normal" style={{ fontFamily: "'Noto Sans Tamil', system-ui, sans-serif" }}>
               விருப்பம் போல் பயணம் செய்ய மாதச்சலுகை சீட்டு
             </p>
           </div>

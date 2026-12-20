@@ -60,7 +60,7 @@ export default function ProfileTab({ user, onUserUpdate, pass, onPassUpdate, onL
   };
 
   return (
-    <div className="flex flex-col min-h-full bg-[#f8f9fa] text-slate-800 p-4 font-sans select-none pb-20">
+    <div className="flex flex-col min-h-full bg-[#f8f9fa] text-slate-800 p-4 font-sans select-none pb-28">
       
       {/* Toast popup */}
       {toastMessage && (

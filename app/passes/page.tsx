@@ -124,10 +124,10 @@ export default function PassesPage({
 
           {/* Center: Large Bold PASS NO & Tamil Subtitle */}
           <div className="text-center flex-1 px-2">
-            <h2 className="text-lg md:text-xl font-black text-[#002D72] tracking-wide font-sans leading-tight">
+            <h2 className="text-lg md:text-xl font-black text-[#002D72] tracking-tight font-sans leading-tight">
               PASS NO: {passNo}
             </h2>
-            <p className="text-[13px] font-bold text-[#002D72] leading-tight mt-0.5 font-serif">
+            <p className="text-[13px] font-extrabold text-[#002D72] leading-tight mt-0.5" style={{ fontFamily: "'Noto Sans Tamil', system-ui, sans-serif" }}>
               விருப்பம் போல் பயணம் செய்ய மாதச்சலுகை சீட்டு
             </p>
           </div>
