@@ -4,7 +4,6 @@ import {
   Camera,
   Check,
   Copy,
-  ShieldCheck,
   WifiOff,
   X,
   FileText,
@@ -344,6 +343,84 @@ const WaxSealMtcSvg = ({ shimmerX = 32, shimmerY = 26 }: { shimmerX?: number; sh
   </svg>
 );
 
+/** Exact tilted royal-blue "Pass Activated!" sticker with oversized lime-green Chennai One "1" emblem */
+const PassActivatedStickerSvg = ({ isActive }: { isActive: boolean }) => (
+  <svg
+    viewBox="0 0 184 92"
+    className="w-[126px] h-[63px] select-none drop-shadow-[0_6px_12px_rgba(0,18,56,0.34)]"
+    aria-label={isActive ? 'Pass Activated!' : 'Pass Expired'}
+  >
+    <defs>
+      <clipPath id="activatedStickerClip">
+        <rect x="6" y="6" width="172" height="80" rx="14" ry="14" />
+      </clipPath>
+      <linearGradient id="activatedBlueGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor={isActive ? '#0070f3' : '#475569'} />
+        <stop offset="100%" stopColor={isActive ? '#0056d2' : '#334155'} />
+      </linearGradient>
+      <linearGradient id="stickerGloss" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stopColor="#ffffff" stopOpacity="0.16" />
+        <stop offset="50%" stopColor="#ffffff" stopOpacity="0" />
+      </linearGradient>
+    </defs>
+
+    {/* Crisp white sticker outer frame */}
+    <rect x="1.5" y="1.5" width="181" height="89" rx="17.5" ry="17.5" fill="#ffffff" />
+
+    {/* Clipped royal-blue interior */}
+    <g clipPath="url(#activatedStickerClip)">
+      <rect x="6" y="6" width="172" height="80" fill="url(#activatedBlueGrad)" />
+
+      {/* Giant cropped lime-green Chennai One "1" curved arch logo on the right */}
+      <g
+        fill="none"
+        stroke={isActive ? '#b4e32a' : '#fbbf24'}
+        strokeLinecap="butt"
+        strokeLinejoin="round"
+        opacity={isActive ? '0.96' : '0.9'}
+      >
+        {/* Outer sweeping open circle arc bleeding cleanly to top/bottom sticker edges */}
+        <path
+          d="M 140 2 A 44 44 0 1 0 176 74"
+          strokeWidth="12.5"
+        />
+        {/* Bold stylized "1" stem + angled serif */}
+        <path
+          d="M 145 33 L 160 22 L 160 72"
+          strokeWidth="11.5"
+        />
+      </g>
+
+      {/* Bold white stacked label on the left */}
+      <text
+        x="17"
+        y="40"
+        fill="#ffffff"
+        fontSize="23"
+        fontWeight="800"
+        fontFamily="system-ui, -apple-system, 'Plus Jakarta Sans', sans-serif"
+        letterSpacing="-0.4"
+      >
+        Pass
+      </text>
+      <text
+        x="17"
+        y="69"
+        fill="#ffffff"
+        fontSize="24"
+        fontWeight="800"
+        fontFamily="system-ui, -apple-system, 'Plus Jakarta Sans', sans-serif"
+        letterSpacing="-0.5"
+      >
+        {isActive ? 'Activated!' : 'Expired!'}
+      </text>
+
+      {/* Subtle glossy sticker reflection */}
+      <rect x="6" y="6" width="172" height="40" fill="url(#stickerGloss)" />
+    </g>
+  </svg>
+);
+
 /** Parse DD/MM/YYYY date strings into a local end-of-day Date object */
 function parseValidityDate(validTo: string): Date | null {
   const parts = validTo.trim().split('/');
@@ -451,14 +528,12 @@ export default function PassCard({
     setTilt({ rx: 0, ry: 0, gx: 34, gy: 24 });
   };
 
-  // Format date matching "06'MAR"
+  // Format date matching "Mar 25"
   const formatClockDate = (date: Date) => {
-    const day = date.getDate().toString().padStart(2, '0');
-    const mon = date.toLocaleDateString('en-US', { month: 'short' }).toUpperCase();
-    return `${day}'${mon}`;
+    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   };
 
-  // Format time matching "17:00:00"
+  // Format time matching "16:24:48"
   const formatTime = (date: Date) => {
     return date.toLocaleTimeString('en-US', {
       hour12: false,
@@ -584,19 +659,19 @@ export default function PassCard({
           </div>
 
           {/* === MIDDLE: White Arch Capsule + Peeking Embossed Monthly Pass Stamp === */}
-          <div className="relative z-10 w-full flex items-center justify-center my-auto pt-2 pb-4">
+          <div className="relative z-10 w-full flex items-center justify-center my-auto pt-1 pb-2">
             {/* Right-edge embossed gold stamp peeking behind the white capsule */}
             <div
-              className="absolute right-[12px] top-[34px] z-0 rotate-[12deg] pointer-events-none"
+              className="absolute right-[12px] top-[28px] z-0 rotate-[12deg] pointer-events-none"
               id="pass-golden-seal"
             >
               <MonthlyPassStampSvg amount={pass.amount} />
             </div>
 
-            {/* White Capsule Card */}
+            {/* Clean White Capsule Card */}
             <div
               id="pass-white-inner-card"
-              className="relative z-10 bg-white w-[56%] max-w-[196px] rounded-[58px] px-4 pt-5 pb-7 shadow-[0_10px_24px_rgba(88,61,0,0.22)] border border-[#fff9df] flex flex-col items-center text-center"
+              className="relative z-10 bg-white w-[56%] max-w-[196px] rounded-[56px] px-4 pt-5 pb-6 shadow-[0_10px_24px_rgba(88,61,0,0.22)] border border-[#fff9df] flex flex-col items-center text-center"
             >
               {/* Selfie Photo: single tap zooms, double tap asks to change */}
               <button
@@ -657,75 +732,52 @@ export default function PassCard({
                 </p>
               </div>
             </div>
-
-            {/* Iconic Blue "Pass Activated! [1]" Badge overlapping bottom edge of capsule (like the classic pass) */}
-            <button
-              type="button"
-              id="activation-pill-badge"
-              onClick={() => setIsQrZoomed(true)}
-              title="Tap to open live pass verifier"
-              className={`absolute bottom-[-6px] left-1/2 -translate-x-1/2 z-20 rounded-[20px] px-3.5 py-1.5 border-[2.5px] border-white shadow-[0_8px_18px_rgba(0,30,90,0.34)] flex items-center gap-2.5 whitespace-nowrap cursor-pointer active:scale-95 transition-transform ${
-                validityInfo.isActive
-                  ? 'bg-[#0052cc] text-white'
-                  : 'bg-slate-600 text-white'
-              }`}
-            >
-              <div className="flex flex-col items-start leading-[1.06] text-left">
-                <span className="text-[10px] font-black uppercase tracking-wider text-white/95">
-                  Pass
-                </span>
-                <span className="text-[13.5px] font-extrabold tracking-tight text-white">
-                  {validityInfo.isActive ? 'Activated!' : 'Expired'}
-                </span>
-              </div>
-
-              <div
-                className={`w-[30px] h-[30px] rounded-full flex items-center justify-center shrink-0 shadow-inner ${
-                  validityInfo.isActive ? 'bg-[#a3d43c]' : 'bg-amber-400'
-                }`}
-              >
-                {validityInfo.isActive ? (
-                  <span className="text-[18px] font-black italic text-[#0052cc] font-mono leading-none -mt-0.5">
-                    1
-                  </span>
-                ) : (
-                  <span className="text-[16px] font-black text-slate-900 leading-none">!</span>
-                )}
-              </div>
-            </button>
           </div>
 
-          {/* === BOTTOM ROW: Live Clock | Signature + 3D MTC Wax Seal | Real Scannable QR === */}
-          <div className="relative z-10 w-full flex flex-col items-center pt-1">
-            {/* Officer ink signature hovering just above top-left of the 3D MTC wax seal */}
-            <div className="relative w-full flex items-end justify-between gap-2 pb-1">
+          {/* === BOTTOM ROW: Live Clock | Signature + 3D MTC Wax Seal + Tilted "Pass Activated!" Sticker | Real QR === */}
+          <div className="relative z-10 w-full flex flex-col items-center pt-5">
+            <div className="relative w-full flex items-end justify-between gap-1.5 pb-1">
               {/* Left: Live Date & Clock White Pill */}
               <div
                 id="activation-clock-badge"
-                className="bg-white rounded-[16px] px-2.5 py-2 shadow-[0_4px_12px_rgba(74,52,0,0.18)] border border-white/80 flex flex-col items-center justify-center min-w-[92px] h-[54px] shrink-0"
+                className="bg-white rounded-[16px] px-2.5 py-2 shadow-[0_4px_12px_rgba(74,52,0,0.18)] border border-white/80 flex flex-col items-center justify-center min-w-[88px] h-[54px] shrink-0"
               >
-                <span className="text-[11px] font-mono font-semibold text-slate-700 tracking-[0.06em] uppercase leading-none tabular-nums">
+                <span className="text-[11px] font-mono font-semibold text-slate-700 tracking-[0.02em] leading-none tabular-nums">
                   {formatClockDate(liveTime)}
                 </span>
-                <span className="text-[13px] font-mono font-bold text-[#14171f] tracking-[0.04em] mt-1.5 leading-none tabular-nums">
+                <span className="text-[12.5px] font-mono font-bold text-[#14171f] tracking-[0.03em] mt-1.5 leading-none tabular-nums">
                   {formatTime(liveTime)}
                 </span>
               </div>
 
-              {/* Center: Signature + Interactive 3D Molten Gold MTC Wax Seal */}
-              <div className="relative flex flex-col items-center justify-end shrink-0 -mx-1">
-                <div className="absolute -top-[28px] -left-[22px] z-0 pointer-events-none">
+              {/* Center: Officer Signature + 3D MTC Gold Wax Seal + Tilted "Pass Activated!" Sticker */}
+              <div className="relative flex flex-col items-center justify-end shrink-0 w-[132px] h-[64px]">
+                {/* Handwritten signature above seal */}
+                <div className="absolute -top-[42px] left-1 z-0 pointer-events-none">
                   <OfficerSignatureSvg />
                 </div>
+
+                {/* 3D Molten Gold MTC Wax Seal peeking right behind the tilted blue sticker */}
                 <button
                   type="button"
                   onClick={handleSealTap}
                   title="Tap MTC Seal to verify pass authenticity"
-                  className={`relative z-10 cursor-pointer transition-transform duration-150 outline-none ${
+                  className={`absolute -top-[28px] left-1/2 -translate-x-1/2 z-10 cursor-pointer transition-transform duration-150 outline-none ${
                     sealPressed ? 'scale-90' : 'hover:scale-105 active:scale-95'
                   }`}
                 >
                   <WaxSealMtcSvg shimmerX={tilt.gx - 2} shimmerY={tilt.gy - 4} />
+                </button>
+
+                {/* Exact tilted royal-blue "Pass Activated!" sticker with giant green "1" */}
+                <button
+                  type="button"
+                  id="activation-pill-badge"
+                  onClick={() => setIsQrZoomed(true)}
+                  title="Tap to open live pass verifier"
+                  className="relative z-20 -rotate-[4deg] -mb-0.5 cursor-pointer hover:scale-[1.04] active:scale-95 transition-transform outline-none"
+                >
+                  <PassActivatedStickerSvg isActive={validityInfo.isActive} />
                 </button>
               </div>
 
@@ -735,11 +787,11 @@ export default function PassCard({
                 id="validation-matrix-badge"
                 onClick={() => setIsQrZoomed(true)}
                 title="Tap to open scannable QR verifier"
-                className="bg-[#f3ecd8] rounded-[16px] p-1.5 shadow-[0_4px_12px_rgba(74,52,0,0.18)] border border-white/60 w-[64px] h-[64px] flex items-center justify-center shrink-0 hover:scale-105 active:scale-95 transition-transform cursor-pointer overflow-hidden"
+                className="bg-[#f3ecd8] rounded-[16px] p-1.5 shadow-[0_4px_12px_rgba(74,52,0,0.18)] border border-white/60 w-[62px] h-[62px] flex items-center justify-center shrink-0 hover:scale-105 active:scale-95 transition-transform cursor-pointer overflow-hidden"
               >
                 <QRCodeSVG
                   value={qrPayload}
-                  size={52}
+                  size={50}
                   level="M"
                   bgColor="#f3ecd8"
                   fgColor="#171717"
@@ -752,7 +804,7 @@ export default function PassCard({
             <button
               type="button"
               onClick={() => setShowTermsModal(true)}
-              className="mt-1 text-[10.5px] font-bold text-[#3f2c04] underline underline-offset-2 hover:text-[#1f1500] cursor-pointer active:scale-95 transition-transform"
+              className="mt-1.5 text-[10.5px] font-bold text-[#3f2c04] underline underline-offset-2 hover:text-[#1f1500] cursor-pointer active:scale-95 transition-transform"
             >
               Terms &amp; Conditions
             </button>
@@ -760,13 +812,24 @@ export default function PassCard({
         </div>
       </div>
 
-      {/* Official Broadcast Alert Banner */}
+      {/* Renew Button (matching official layout right below card) */}
+      <button
+        type="button"
+        onClick={onRenewClick}
+        className="w-full max-w-[388px] mt-5 bg-[#242424] hover:bg-[#333333] active:bg-[#111111] text-white font-semibold text-base py-3.5 px-6 rounded-2xl text-center shadow-lg active:scale-[0.98] transition-all border border-neutral-800 cursor-pointer"
+        id="renew-pass-button"
+      >
+        Renew
+      </button>
+
+      {/* Official MTC Guidelines Notice directly below Renew */}
       <p
-        className="text-xs font-semibold text-white/90 text-center max-w-[340px] leading-relaxed mt-6 mb-4 px-2"
+        className="text-xs font-semibold text-white/95 text-center max-w-[320px] leading-relaxed mt-4 mb-2 px-2"
         id="official-mtc-broadcast"
       >
-        *Official MTC Update: No OTP Required. Your Pass is{' '}
-        {validityInfo.isActive ? 'Activated and Ready to Use.' : 'Expired — Tap Renew Below.'}
+        {validityInfo.isActive
+          ? '*MTC Guidelines - Pass Users do not have to enter OTP to validate.'
+          : '*Pass Expired - Tap Renew above to activate your monthly pass.'}
       </p>
 
       {/* Hidden file input for direct device selfie uploads */}
@@ -789,16 +852,6 @@ export default function PassCard({
           e.target.value = '';
         }}
       />
-
-      {/* Renew Button */}
-      <button
-        type="button"
-        onClick={onRenewClick}
-        className="w-full max-w-[388px] bg-[#222222] hover:bg-[#333333] active:bg-[#111111] text-white font-semibold text-base py-3.5 px-6 rounded-2xl text-center shadow-lg active:scale-[0.98] transition-all border border-neutral-800 cursor-pointer"
-        id="renew-pass-button"
-      >
-        Renew Pass
-      </button>
 
       {/* === FULL-SCREEN OFFICIAL PASS VERIFIER & QR MODAL === */}
       <AnimatePresence>
