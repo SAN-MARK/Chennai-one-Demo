@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { MtcPass } from '../types';
-import { ShieldCheck, Calendar, Info, QrCode, Camera, Upload, Wifi, WifiOff } from 'lucide-react';
+import { ShieldCheck, Calendar, Info, QrCode, Camera, Upload, Wifi, WifiOff, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
 const MtcLogoSvg = () => (
@@ -158,14 +158,47 @@ interface PassCardProps {
 export default function PassCard({ pass, onRenewClick, onPhotoUpload, isOffline = false }: PassCardProps) {
   const [liveTime, setLiveTime] = useState<Date>(new Date());
   const [isQrZoomed, setIsQrZoomed] = useState<boolean>(false);
+  const [isPhotoZoomed, setIsPhotoZoomed] = useState<boolean>(false);
+  const [showChangePhotoPrompt, setShowChangePhotoPrompt] = useState<boolean>(false);
+  const lastTapRef = useRef<number>(0);
+  const singleTapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Update clock every second to match the dynamic live verification clock
   useEffect(() => {
     const timer = setInterval(() => {
       setLiveTime(new Date());
     }, 1000);
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      if (singleTapTimerRef.current) {
+        clearTimeout(singleTapTimerRef.current);
+      }
+    };
   }, []);
+
+  // Single click/tap zooms selfie; double click/tap asks to change selfie photo
+  const handlePhotoTap = () => {
+    const now = Date.now();
+    const DOUBLE_TAP_MS = 320;
+
+    if (now - lastTapRef.current < DOUBLE_TAP_MS) {
+      if (singleTapTimerRef.current) {
+        clearTimeout(singleTapTimerRef.current);
+        singleTapTimerRef.current = null;
+      }
+      lastTapRef.current = 0;
+      setShowChangePhotoPrompt(true);
+    } else {
+      lastTapRef.current = now;
+      if (singleTapTimerRef.current) {
+        clearTimeout(singleTapTimerRef.current);
+      }
+      singleTapTimerRef.current = setTimeout(() => {
+        setIsPhotoZoomed(true);
+        singleTapTimerRef.current = null;
+      }, 260);
+    }
+  };
 
   // Format month and day: "Jul 11"
   const formatMonthDay = (date: Date) => {
@@ -261,19 +294,19 @@ export default function PassCard({ pass, onRenewClick, onPhotoUpload, isOffline 
             </div>
           </div>
 
-          {/* Picture-in-Picture Miniature Replica Photo Frame with click-to-upload action */}
+          {/* Picture-in-Picture Miniature Replica Photo Frame: single tap zooms, double tap asks to change */}
           <button 
             type="button"
-            onClick={() => document.getElementById('pass-direct-file-input')?.click()}
+            onClick={handlePhotoTap}
             className="relative w-[110px] h-[110px] rounded-2xl overflow-hidden shadow-md border-[3px] border-[#ecd695] bg-slate-50 flex items-center justify-center group flex-shrink-0 cursor-pointer hover:scale-105 active:scale-95 transition-transform outline-none"
-            title="Click to upload custom photo from device"
+            title="Tap to zoom photo, double tap to change selfie"
           >
             {/* Embedded profile image or person SVG */}
             {pass.photoUrl ? (
               <img 
                 src={pass.photoUrl} 
                 alt="Pass Holder Profile" 
-                className="w-full h-full object-cover group-hover:opacity-75 transition-opacity"
+                className="w-full h-full object-cover group-hover:opacity-85 transition-opacity"
                 referrerPolicy="no-referrer"
               />
             ) : (
@@ -284,10 +317,10 @@ export default function PassCard({ pass, onRenewClick, onPhotoUpload, isOffline 
                 <span className="text-[7px] text-slate-400 font-bold uppercase tracking-wide -mt-1 leading-none">Photo</span>
               </div>
             )}
-            {/* Hover Camera Icon Indicator overlay */}
-            <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center gap-1 transition-opacity">
-              <Camera className="w-5 h-5 text-amber-400" />
-              <span className="text-[7px] text-white font-bold uppercase tracking-wider">Change</span>
+            {/* Hover indicator overlay */}
+            <div className="absolute inset-0 bg-black/35 opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center gap-0.5 transition-opacity">
+              <Camera className="w-4 h-4 text-amber-300" />
+              <span className="text-[6.5px] text-white font-bold uppercase tracking-wider leading-tight text-center px-1">Tap: Zoom<br />2× Tap: Change</span>
             </div>
 
             {/* Subtle watermark overlay on user photo */}
@@ -399,6 +432,7 @@ export default function PassCard({ pass, onRenewClick, onPhotoUpload, isOffline 
             };
             reader.readAsDataURL(file);
           }
+          e.target.value = '';
         }}
       />
 
@@ -492,6 +526,125 @@ export default function PassCard({ pass, onRenewClick, onPhotoUpload, isOffline 
               >
                 Close Verifier
               </button>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Zoomed Selfie Preview Modal */}
+      <AnimatePresence>
+        {isPhotoZoomed && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setIsPhotoZoomed(false)}
+            className="fixed inset-0 z-50 flex flex-col items-center justify-center p-5 bg-slate-950/85 backdrop-blur-xl cursor-pointer"
+          >
+            <motion.div
+              initial={{ scale: 0.72, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.8, opacity: 0 }}
+              transition={{ type: 'spring', damping: 24, stiffness: 320 }}
+              onClick={(e) => e.stopPropagation()}
+              className="relative flex flex-col items-center w-full max-w-[320px] gap-4"
+            >
+              <button
+                type="button"
+                onClick={() => setIsPhotoZoomed(false)}
+                aria-label="Close zoomed photo"
+                className="self-end w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+
+              {/* Tapping the zoomed photo again asks to change it */}
+              <button
+                type="button"
+                onClick={() => {
+                  setIsPhotoZoomed(false);
+                  setShowChangePhotoPrompt(true);
+                }}
+                className="relative w-[276px] h-[320px] rounded-[28px] overflow-hidden border-[4px] border-[#ecd695] bg-slate-900 shadow-2xl cursor-pointer active:scale-[0.98] transition-transform"
+                title="Tap again to change selfie photo"
+              >
+                {pass.photoUrl ? (
+                  <img
+                    src={pass.photoUrl}
+                    alt={pass.name}
+                    className="w-full h-full object-cover"
+                    referrerPolicy="no-referrer"
+                  />
+                ) : (
+                  <div className="w-full h-full bg-slate-100 flex flex-col items-center justify-center text-slate-400">
+                    <svg viewBox="0 0 24 24" className="w-28 h-28 stroke-slate-300 fill-slate-200/60 stroke-[1.2]">
+                      <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5-4-8-4z" />
+                    </svg>
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-400">No Selfie Added</span>
+                  </div>
+                )}
+              </button>
+
+              <div className="text-center space-y-1">
+                <p className="text-base font-bold text-white tracking-tight">{pass.name}</p>
+                <p className="text-xs font-mono text-amber-300/90">PASS NO: {pass.passNo}</p>
+                <p className="text-[11px] font-medium text-slate-300 pt-1">
+                  Tap the photo again to change your selfie
+                </p>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Change Selfie Confirmation Modal */}
+      <AnimatePresence>
+        {showChangePhotoPrompt && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setShowChangePhotoPrompt(false)}
+            className="fixed inset-0 z-50 flex items-center justify-center p-5 bg-slate-950/75 backdrop-blur-md"
+          >
+            <motion.div
+              initial={{ scale: 0.9, y: 12, opacity: 0 }}
+              animate={{ scale: 1, y: 0, opacity: 1 }}
+              exit={{ scale: 0.9, y: 12, opacity: 0 }}
+              transition={{ type: 'spring', damping: 26, stiffness: 340 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-[320px] bg-white text-slate-900 rounded-[28px] p-6 shadow-2xl border border-slate-100 text-center space-y-4"
+            >
+              <div className="w-12 h-12 mx-auto rounded-full bg-amber-100 text-amber-700 flex items-center justify-center">
+                <Camera className="w-6 h-6" />
+              </div>
+
+              <div className="space-y-1.5">
+                <h3 className="text-lg font-extrabold text-[#111c38]">Change Selfie Photo?</h3>
+                <p className="text-xs font-medium text-slate-500 leading-relaxed">
+                  Do you want to choose or take a new selfie photo for your MTC Pass?
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowChangePhotoPrompt(false)}
+                  className="flex-1 py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowChangePhotoPrompt(false);
+                    document.getElementById('pass-direct-file-input')?.click();
+                  }}
+                  className="flex-1 py-2.5 px-4 rounded-xl bg-[#0052cc] hover:bg-[#0041a3] text-white font-bold text-sm shadow-md transition-colors cursor-pointer"
+                >
+                  Change Photo
+                </button>
+              </div>
             </motion.div>
           </motion.div>
         )}
