@@ -74,6 +74,7 @@ export default function App() {
   });
   const [activeTab, setActiveTab] = useState<TabType>('home');
   const [selectedTicket, setSelectedTicket] = useState<TicketItem | null>(null);
+  const [profileOverlayOpen, setProfileOverlayOpen] = useState<boolean>(false);
   const [tickets, setTickets] = useState<TicketItem[]>(() => {
     try {
       const saved = localStorage.getItem('findback_tickets');
@@ -661,8 +662,11 @@ export default function App() {
                           onUserUpdate={setUser} 
                           pass={pass}
                           onPassUpdate={setPass}
+                          tickets={tickets}
+                          onSelectTicket={(tkt) => setSelectedTicket(tkt)}
                           onLogout={handleLogout} 
                           onBack={() => setActiveTab('home')}
+                          onOverlayChange={setProfileOverlayOpen}
                         />
                       </motion.div>
                     )}
@@ -696,11 +700,13 @@ export default function App() {
                   </div>
 
                   {/* FLOATING ANDROID BOTTOM NAVIGATION BAR */}
-                  <FloatingNavbar
-                    activeTab={activeTab}
-                    onChangeTab={setActiveTab}
-                    onOpenScanner={() => setShowScanner(true)}
-                  />
+                  {!(activeTab === 'profile' && profileOverlayOpen) && (
+                    <FloatingNavbar
+                      activeTab={activeTab}
+                      onChangeTab={setActiveTab}
+                      onOpenScanner={() => setShowScanner(true)}
+                    />
+                  )}
 
                   {/* OVERLAYS & DRAWER COMPONENTS */}
                   <AnimatePresence>
