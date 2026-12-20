@@ -339,7 +339,7 @@ export const QrScannerOverlay: React.FC<QrScannerOverlayProps> = ({
 
   const handleBookBus = () => {
     const now = new Date();
-    const expiresAt = Date.now() + (5 * 3600 + 45 * 60 + 3) * 1000;
+    const expiresAt = Date.now() + 3 * 3600 * 1000;
     const ticketCodeId = `20382${Math.floor(100 + Math.random() * 899)}`;
     const fleetCode = codeChars.length === 5 ? codeChars.join('') : `${selectedPrefix}2111`;
     const dateStr = now.toLocaleDateString('en-GB');

@@ -95,7 +95,7 @@ const FallbackQrSvg = () => (
 export default function DigitalTicketModal({ ticket, onClose }: DigitalTicketModalProps) {
   const [remainingMs, setRemainingMs] = useState<number>(() => {
     if (ticket.status === 'Expired') return 0;
-    const expiry = ticket.expiresAt || Date.now() + (5 * 3600 + 45 * 60 + 3) * 1000;
+    const expiry = ticket.expiresAt || Date.now() + 3 * 3600 * 1000;
     return Math.max(0, expiry - Date.now());
   });
   const [copied, setCopied] = useState(false);
@@ -105,7 +105,7 @@ export default function DigitalTicketModal({ ticket, onClose }: DigitalTicketMod
 
   useEffect(() => {
     if (ticket.status === 'Expired') return;
-    const expiry = ticket.expiresAt || Date.now() + (5 * 3600 + 45 * 60 + 3) * 1000;
+    const expiry = ticket.expiresAt || Date.now() + 3 * 3600 * 1000;
     const timer = setInterval(() => {
       setRemainingMs(Math.max(0, expiry - Date.now()));
     }, 1000);
