@@ -5,20 +5,29 @@ import {
   ArrowLeft,
   ChevronsRight,
   Delete,
-  ArrowUpDown,
-  MapPin,
-  CheckCircle2,
+  X,
+  ChevronRight,
   Bus,
-  Ticket,
   Camera,
+  ArrowUpDown,
 } from 'lucide-react';
+import { GreenBus3DIcon } from './TransitIllustrations';
+import DigitalTicketModal from './DigitalTicketModal';
+import { TicketItem } from './TicketSimulator';
 
 export interface BookedBusTicketInfo {
+  id: string;
+  ticketCodeId: string;
   busCode: string;
   routeNumber: string;
+  tier: string;
+  passengers: number;
   source: string;
   destination: string;
   price: number;
+  expiresAt: number;
+  date: string;
+  time: string;
 }
 
 interface QrScannerOverlayProps {
@@ -29,9 +38,22 @@ interface QrScannerOverlayProps {
 
 const LETTER_PREFIXES = ['I', 'S', 'J', 'K', 'L'] as const;
 
-const ROUTE_BY_PREFIX: Record<string, { routeNumber: string; stops: string[] }> = {
+interface BusTierOption {
+  routeNumber: string;
+  tier: string;
+  tierLabel: string;
+  baseFare: number;
+  stops: string[];
+  etas: string[];
+  timetable: string[];
+}
+
+const ROUTE_BY_PREFIX: Record<string, BusTierOption> = {
   I: {
     routeNumber: '21G',
+    tier: 'Express',
+    tierLabel: 'EXPRESS BUSES',
+    baseFare: 20,
     stops: [
       'Broadway Terminal',
       'Chennai Central',
@@ -40,20 +62,30 @@ const ROUTE_BY_PREFIX: Record<string, { routeNumber: string; stops: string[] }> 
       'Chromepet',
       'Tambaram West Bus Stand',
     ],
+    etas: ['8min', '24min', '39min', '1hr 05min'],
+    timetable: ['06:15 AM', '06:40 AM', '07:05 AM', '07:30 AM', '08:00 AM', '08:30 AM'],
   },
   S: {
-    routeNumber: '102',
+    routeNumber: '570',
+    tier: 'AC',
+    tierLabel: 'AC BUSES',
+    baseFare: 40,
     stops: [
-      'Broadway Terminal',
-      'Marina Beach',
-      'Adyar Depot',
-      'Thiruvanmiyur',
+      'Kalaimagal Nagar',
+      'Guindy Estate',
+      'Velachery',
       'Sholinganallur P.U. Office',
+      'Karapakkam',
       'Siruseri IT Park',
     ],
+    etas: ['10min', '35min', '41min', '1hr 12min'],
+    timetable: ['06:00 AM', '06:35 AM', '07:10 AM', '07:50 AM', '08:25 AM', '09:05 AM'],
   },
   J: {
-    routeNumber: '19B',
+    routeNumber: '37',
+    tier: 'Delux',
+    tierLabel: 'DELUXE BUSES',
+    baseFare: 13,
     stops: [
       'Saidapet',
       'Velachery',
@@ -62,20 +94,30 @@ const ROUTE_BY_PREFIX: Record<string, { routeNumber: string; stops: string[] }> 
       'Medavakkam Rd.Jn',
       'Kelambakkam',
     ],
+    etas: ['6min', '19min', '32min', '58min'],
+    timetable: ['06:10 AM', '06:30 AM', '06:55 AM', '07:20 AM', '07:45 AM', '08:15 AM'],
   },
   K: {
     routeNumber: '570',
+    tier: 'AC',
+    tierLabel: 'AC BUSES',
+    baseFare: 40,
     stops: [
-      'CMBT Koyambedu',
+      'Kalaimagal Nagar',
       'Ashok Pillar',
       'Guindy Estate',
       'Velachery',
-      'Sholinganallur P.U. Office',
+      'Karapakkam',
       'Sithalapakkam',
     ],
+    etas: ['10min', '35min', '41min', '1hr 12min'],
+    timetable: ['06:05 AM', '06:40 AM', '07:15 AM', '07:55 AM', '08:30 AM', '09:10 AM'],
   },
   L: {
     routeNumber: 'M70',
+    tier: 'Delux',
+    tierLabel: 'DELUXE BUSES',
+    baseFare: 25,
     stops: [
       'Tambaram West Bus Stand',
       'Chithalapakkam Junction',
@@ -84,10 +126,12 @@ const ROUTE_BY_PREFIX: Record<string, { routeNumber: string; stops: string[] }> 
       'Adyar Depot',
       'Thiruvanmiyur',
     ],
+    etas: ['12min', '28min', '44min', '1hr 10min'],
+    timetable: ['06:20 AM', '06:50 AM', '07:20 AM', '07:50 AM', '08:20 AM', '08:50 AM'],
   },
 };
 
-/** Small blue MTC OTP sticker badge matching the screenshot */
+/** Small blue MTC OTP sticker badge matching the 5-digit entry screenshot */
 const BlueOtpStickerSvg = () => (
   <svg viewBox="0 0 92 52" className="w-[74px] h-[42px] shrink-0" aria-hidden="true">
     <defs>
@@ -98,19 +142,15 @@ const BlueOtpStickerSvg = () => (
       </linearGradient>
     </defs>
     <rect x="0" y="0" width="92" height="52" rx="10" fill="url(#otpCardGrad)" />
-    {/* Soft translucent blue wave arc on right */}
     <path d="M62 4 C82 10 88 26 78 46 L92 52 L92 0 Z" fill="#3b82f6" opacity="0.45" />
     <circle cx="80" cy="26" r="19" fill="none" stroke="#60a5fa" strokeWidth="6" opacity="0.55" />
-    {/* White dashed divider at top left */}
     <rect x="10" y="10" width="44" height="3.5" rx="2" fill="#93c5fd" opacity="0.45" />
-    {/* 4 white asterisks */}
     <g fill="#ffffff" fontSize="18" fontWeight="900" fontFamily="system-ui, sans-serif">
       <text x="10" y="34">*</text>
       <text x="24" y="34">*</text>
       <text x="38" y="34">*</text>
       <text x="52" y="34">*</text>
     </g>
-    {/* Subtle bottom dots */}
     <rect x="10" y="40" width="22" height="3" rx="1.5" fill="#93c5fd" opacity="0.35" />
     <rect x="38" y="40" width="16" height="3" rx="1.5" fill="#93c5fd" opacity="0.35" />
   </svg>
@@ -120,19 +160,13 @@ const BlueOtpStickerSvg = () => (
 const ThiruvalluvarAvatarSvg = () => (
   <svg viewBox="0 0 44 48" className="w-[34px] h-[38px] shrink-0" aria-hidden="true">
     <circle cx="22" cy="40" r="12" fill="#fff7ed" />
-    {/* Robe */}
     <path d="M10 44 C10 31 15 26 22 26 C29 26 34 31 34 44 Z" fill="#f8fafc" stroke="#e2e8f0" strokeWidth="1" />
-    {/* Saffron sash */}
     <path d="M15 28 L31 40 L27 44 L13 31 Z" fill="#fb923c" opacity="0.85" />
-    {/* Scroll / palm leaf */}
     <rect x="20" y="34" width="14" height="6" rx="2" fill="#fcd34d" stroke="#d97706" strokeWidth="0.7" transform="rotate(-14 27 37)" />
-    {/* Face */}
     <ellipse cx="22" cy="17" rx="6.5" ry="7.2" fill="#f4b183" />
-    {/* Hair bun & beard */}
     <circle cx="22" cy="8.5" r="4" fill="#374151" />
     <path d="M16 14 C16 8.5 28 8.5 28 14 C28 12 16 12 16 14 Z" fill="#374151" />
     <path d="M16 19 C16 26 22 29 22 29 C22 29 28 26 28 19 C26 22 18 22 16 19 Z" fill="#1f2937" />
-    {/* Vibhuti forehead lines */}
     <line x1="18.5" y1="14" x2="25.5" y2="14" stroke="#ffffff" strokeWidth="1" />
   </svg>
 );
@@ -144,14 +178,18 @@ export const QrScannerOverlay: React.FC<QrScannerOverlayProps> = ({
 }) => {
   const [isScanningQr, setIsScanningQr] = useState(initialMode === 'scan');
   const [cameraActive, setCameraActive] = useState(false);
-  const [step, setStep] = useState<'code' | 'stops' | 'success'>('code');
+  const [step, setStep] = useState<'code' | 'confirm' | 'ticket'>('code');
   const [codeChars, setCodeChars] = useState<string[]>([]);
   const [prefixHint, setPrefixHint] = useState(false);
 
-  // Stop selection state (Step 2)
-  const [boardingStop, setBoardingStop] = useState('');
-  const [dropStop, setDropStop] = useState('');
-  const [issuedTicket, setIssuedTicket] = useState<BookedBusTicketInfo | null>(null);
+  // Ticket Confirmation state (exact match of image_18510f22.png)
+  const [selectedPrefix, setSelectedPrefix] = useState<string>('S');
+  const [boardingStop, setBoardingStop] = useState<string>('Kalaimagal Nagar');
+  const [dropStop, setDropStop] = useState<string>('Karapakkam');
+  const [passengers, setPassengers] = useState<number>(1);
+  const [showStopEditor, setShowStopEditor] = useState<boolean>(false);
+  const [showTimetable, setShowTimetable] = useState<boolean>(false);
+  const [bookedTicketItem, setBookedTicketItem] = useState<TicketItem | null>(null);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -159,7 +197,7 @@ export const QrScannerOverlay: React.FC<QrScannerOverlayProps> = ({
 
   const hasPrefix = codeChars.length >= 1 && LETTER_PREFIXES.includes(codeChars[0] as any);
   const isCodeComplete = codeChars.length === 5;
-  const activeRouteInfo = hasPrefix ? ROUTE_BY_PREFIX[codeChars[0]] : ROUTE_BY_PREFIX.S;
+  const activeRouteInfo = ROUTE_BY_PREFIX[selectedPrefix] || ROUTE_BY_PREFIX.S;
 
   const stopCamera = useCallback(() => {
     if (streamRef.current) {
@@ -169,9 +207,22 @@ export const QrScannerOverlay: React.FC<QrScannerOverlayProps> = ({
     setCameraActive(false);
   }, []);
 
-  // Open live camera-style QR scan stream when Scan QR pill is active
+  const openConfirmationForCode = useCallback((chars: string[]) => {
+    const p = chars[0] && ROUTE_BY_PREFIX[chars[0]] ? chars[0] : 'S';
+    const route = ROUTE_BY_PREFIX[p];
+    setCodeChars(chars);
+    setSelectedPrefix(p);
+    setBoardingStop(route.stops[0]);
+    setDropStop(route.stops[Math.min(4, route.stops.length - 1)]);
+    setPassengers(1);
+    setIsScanningQr(false);
+    stopCamera();
+    setStep('confirm');
+  }, [stopCamera]);
+
+  // Live camera preview + jsQR scanning
   useEffect(() => {
-    if (!isScanningQr) {
+    if (!isScanningQr || step !== 'code') {
       stopCamera();
       return;
     }
@@ -215,14 +266,8 @@ export const QrScannerOverlay: React.FC<QrScannerOverlayProps> = ({
                 const match = decoded.data.toUpperCase().match(/([ISJKL])\s*(\d{4})/);
                 const parsed = match
                   ? [match[1], ...match[2].split('')]
-                  : ['S', '4', '8', '2', '1'];
-                setCodeChars(parsed);
-                setIsScanningQr(false);
-                stopCamera();
-                const info = ROUTE_BY_PREFIX[parsed[0]] || ROUTE_BY_PREFIX.S;
-                setBoardingStop(info.stops[0]);
-                setDropStop(info.stops[Math.min(2, info.stops.length - 1)]);
-                setStep('stops');
+                  : ['J', '2', '1', '1', '1'];
+                openConfirmationForCode(parsed);
                 return;
               }
             }
@@ -231,7 +276,6 @@ export const QrScannerOverlay: React.FC<QrScannerOverlayProps> = ({
         };
         rafId = requestAnimationFrame(tick);
       } catch {
-        // Gracefully remain in simulated live viewfinder mode
         setCameraActive(false);
       }
     };
@@ -243,83 +287,332 @@ export const QrScannerOverlay: React.FC<QrScannerOverlayProps> = ({
       if (rafId) cancelAnimationFrame(rafId);
       stopCamera();
     };
-  }, [isScanningQr, stopCamera]);
+  }, [isScanningQr, step, stopCamera, openConfirmationForCode]);
 
   const handlePrefixTap = (letter: string) => {
     setPrefixHint(false);
-    setCodeChars((prev) => {
-      if (prev.length === 0) return [letter];
-      return [letter, ...prev.slice(1, 5)];
-    });
+    setCodeChars((prev) => (prev.length === 0 ? [letter] : [letter, ...prev.slice(1, 5)]));
   };
 
   const handleDigitTap = (digit: string) => {
     if (!hasPrefix) {
-      // Gently prompt user to pick a letter prefix first (I/S/J/K/L)
       setPrefixHint(true);
       setTimeout(() => setPrefixHint(false), 1200);
       return;
     }
-    setCodeChars((prev) => {
-      if (prev.length >= 5) return prev;
-      return [...prev, digit];
-    });
+    setCodeChars((prev) => (prev.length >= 5 ? prev : [...prev, digit]));
   };
 
-  const handleClear = () => {
-    setCodeChars([]);
-    setPrefixHint(false);
+  const handleChangeBusTier = () => {
+    const idx = LETTER_PREFIXES.indexOf(selectedPrefix as any);
+    const nextPrefix = LETTER_PREFIXES[(idx + 1) % LETTER_PREFIXES.length];
+    const nextRoute = ROUTE_BY_PREFIX[nextPrefix];
+    setSelectedPrefix(nextPrefix);
+    setCodeChars((prev) => [nextPrefix, ...(prev.length === 5 ? prev.slice(1) : ['2', '1', '1', '1'])]);
+    setBoardingStop(nextRoute.stops[0]);
+    setDropStop(nextRoute.stops[Math.min(4, nextRoute.stops.length - 1)]);
   };
 
-  const handleBackspace = () => {
-    setCodeChars((prev) => prev.slice(0, -1));
-  };
-
-  const handleProceedToStops = () => {
-    if (!isCodeComplete) return;
-    setIsScanningQr(false);
-    stopCamera();
-    const route = ROUTE_BY_PREFIX[codeChars[0]] || ROUTE_BY_PREFIX.S;
-    setBoardingStop(route.stops[0]);
-    setDropStop(route.stops[Math.min(3, route.stops.length - 1)]);
-    setStep('stops');
-  };
-
-  const handleSimulateQrDetect = () => {
-    const sample = ['S', '4', '8', '2', '1'];
-    setCodeChars(sample);
-    setIsScanningQr(false);
-    stopCamera();
-    const route = ROUTE_BY_PREFIX.S;
-    setBoardingStop(route.stops[0]);
-    setDropStop(route.stops[4]);
-    setStep('stops');
-  };
-
-  const calculatedFare = (() => {
+  const unitFare = (() => {
     const stops = activeRouteInfo.stops;
     const i = stops.indexOf(boardingStop);
     const j = stops.indexOf(dropStop);
-    if (i === -1 || j === -1 || i === j) return 10;
-    return Math.max(5, Math.abs(j - i) * 6 + 7);
+    if (i === -1 || j === -1 || i === j) return activeRouteInfo.baseFare;
+    const distanceRatio = Math.max(1, Math.abs(j - i));
+    return Math.round(
+      Math.max(5, (activeRouteInfo.baseFare / 4) * distanceRatio)
+    );
   })();
 
-  const handleConfirmBooking = () => {
-    if (!boardingStop || !dropStop || boardingStop === dropStop) return;
+  const totalFare = unitFare * passengers;
+
+  const handleBookBus = () => {
+    const now = new Date();
+    const expiresAt = Date.now() + (5 * 3600 + 45 * 60 + 3) * 1000;
+    const ticketCodeId = `20382${Math.floor(100 + Math.random() * 899)}`;
+    const fleetCode = codeChars.length === 5 ? codeChars.join('') : `${selectedPrefix}2111`;
+    const dateStr = now.toLocaleDateString('en-GB');
+    const timeStr = now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+
     const info: BookedBusTicketInfo = {
-      busCode: codeChars.join(''),
+      id: `TKT-${Date.now()}`,
+      ticketCodeId,
+      busCode: fleetCode,
       routeNumber: activeRouteInfo.routeNumber,
+      tier: activeRouteInfo.tier,
+      passengers,
       source: boardingStop,
       destination: dropStop,
-      price: calculatedFare,
+      price: totalFare,
+      expiresAt,
+      date: dateStr,
+      time: timeStr,
     };
-    setIssuedTicket(info);
-    setStep('success');
+
+    const ticketItem: TicketItem = {
+      id: info.id,
+      ticketCodeId: info.ticketCodeId,
+      busCode: info.busCode,
+      routeNumber: info.routeNumber,
+      tier: info.tier,
+      passengers: info.passengers,
+      expiresAt: info.expiresAt,
+      category: `BUS ${info.routeNumber}`,
+      source: info.source,
+      destination: info.destination,
+      price: info.price,
+      date: info.date,
+      time: info.time,
+      status: 'Active',
+    };
+
     if (onSuccess) {
       onSuccess(info);
     }
+    setBookedTicketItem(ticketItem);
+    setStep('ticket');
   };
 
+  /* === STEP 3: FULL ACTIVATED OFFICIAL MTC DIGITAL TICKET (image_f1368514.png) === */
+  if (step === 'ticket' && bookedTicketItem) {
+    return <DigitalTicketModal ticket={bookedTicketItem} onClose={onClose} />;
+  }
+
+  /* === STEP 2: TICKET CONFIRMATION (image_18510f22.png) === */
+  if (step === 'confirm') {
+    return (
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        className="absolute inset-0 z-50 flex flex-col justify-between bg-[#e6f3fb] font-sans select-none overflow-hidden"
+      >
+        {/* Subtle faded map top strip */}
+        <div className="relative h-[68px] shrink-0 overflow-hidden bg-gradient-to-r from-[#d8f1dc] via-[#e9f5e8] to-[#87d6f5] px-4 flex items-center justify-center">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close confirmation"
+            className="absolute left-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white shadow-md flex items-center justify-center text-slate-900 cursor-pointer active:scale-95 transition-transform"
+          >
+            <X className="w-5 h-5 stroke-[2.3]" />
+          </button>
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="bg-white/95 backdrop-blur-sm px-4 py-1.5 rounded-full shadow-sm flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5 text-slate-400" />
+            <span>Swipe down to view map</span>
+            <X className="w-3.5 h-3.5 text-slate-400" />
+          </button>
+        </div>
+
+        {/* Main Light Rounded Sheet */}
+        <div className="flex-1 bg-[#f4f5f7] rounded-t-[28px] flex flex-col overflow-hidden shadow-[0_-8px_30px_rgba(15,23,42,0.08)]">
+          {/* Grab handle */}
+          <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto mt-2.5 mb-2 shrink-0" />
+
+          {/* Header */}
+          <h2 className="text-[17px] font-medium text-[#70757a] text-center mb-4 shrink-0">
+            Ticket Confirmation
+          </h2>
+
+          {/* Scrollable Cards */}
+          <div className="flex-1 overflow-y-auto no-scrollbar px-4 space-y-4 pb-4">
+            {/* Card 1: Location & Price */}
+            <div className="bg-white rounded-[20px] p-4 shadow-[0_1px_8px_rgba(15,23,42,0.04)] border border-slate-100">
+              <div className="flex items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={() => setShowStopEditor((prev) => !prev)}
+                  className="text-left min-w-0 flex-1 space-y-2 cursor-pointer"
+                  title="Tap to edit boarding or drop stop"
+                >
+                  <p className="text-[15.5px] font-semibold text-slate-900 truncate">
+                    {boardingStop}
+                  </p>
+                  <p className="text-[15.5px] font-medium text-slate-800 flex items-center gap-1.5 truncate">
+                    <span className="text-slate-500 text-sm">↘</span>
+                    <span className="truncate">{dropStop}</span>
+                  </p>
+                </button>
+
+                <div className="shrink-0 flex items-baseline gap-0.5 text-slate-900">
+                  <span className="text-[14px] font-medium">₹</span>
+                  <span className="text-[26px] font-semibold leading-none tracking-tight">
+                    {totalFare}
+                  </span>
+                </div>
+              </div>
+
+              {/* Optional inline stop picker when tapped */}
+              <AnimatePresence>
+                {showStopEditor && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: 'auto' }}
+                    exit={{ opacity: 0, height: 0 }}
+                    className="overflow-hidden"
+                  >
+                    <div className="mt-3 pt-3 border-t border-slate-100 space-y-2">
+                      <div className="flex items-center gap-2">
+                        <select
+                          value={boardingStop}
+                          onChange={(e) => setBoardingStop(e.target.value)}
+                          className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-xs font-semibold text-slate-900 outline-none"
+                        >
+                          {activeRouteInfo.stops.map((s) => (
+                            <option key={s} value={s}>
+                              {s}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const prev = boardingStop;
+                            setBoardingStop(dropStop);
+                            setDropStop(prev);
+                          }}
+                          className="p-2 rounded-xl bg-slate-100 text-slate-700 cursor-pointer"
+                          aria-label="Swap stops"
+                        >
+                          <ArrowUpDown className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      <select
+                        value={dropStop}
+                        onChange={(e) => setDropStop(e.target.value)}
+                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-xs font-semibold text-slate-900 outline-none"
+                      >
+                        {activeRouteInfo.stops.map((s) => (
+                          <option key={s} value={s}>
+                            {s}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+
+            {/* Card 2: Route Details, Change Bus, 3D Green Bus, ETAs & Time Table */}
+            <div className="relative bg-white rounded-[24px] p-4 shadow-[0_1px_8px_rgba(15,23,42,0.04)] border border-slate-100 overflow-hidden">
+              {/* Top Route Header */}
+              <div className="flex items-center gap-2 mb-3">
+                <Bus className="w-5 h-5 text-slate-800 stroke-[2.2]" />
+                <span className="text-[22px] font-bold text-slate-900 leading-none tracking-tight">
+                  {activeRouteInfo.routeNumber}
+                </span>
+              </div>
+
+              {/* Left content + peeking 3D Green AC Bus */}
+              <div className="relative pr-24">
+                <p className="text-[13px] font-medium text-[#70757a] leading-snug mb-3">
+                  Ticket works for 4 more buses in {activeRouteInfo.tierLabel} tier.
+                </p>
+
+                <button
+                  type="button"
+                  onClick={handleChangeBusTier}
+                  className="bg-[#f4f5f7] hover:bg-slate-200/80 text-slate-900 font-semibold text-[13.5px] px-4 py-2.5 rounded-[14px] inline-flex items-center gap-3 active:scale-95 transition-all cursor-pointer mb-4"
+                >
+                  <span>Change Bus</span>
+                  <ChevronRight className="w-4 h-4 text-slate-500" />
+                </button>
+
+                <p className="text-[13px] font-medium text-slate-700 leading-snug">
+                  Arrives At {boardingStop}
+                </p>
+              </div>
+
+              {/* Right peeking 3D green AC bus illustration */}
+              <div className="pointer-events-none absolute -right-7 top-11">
+                <GreenBus3DIcon className="w-[144px] h-[108px]" />
+              </div>
+
+              {/* 4 Arrival ETA Pills */}
+              <div className="flex items-center gap-2 flex-wrap mt-3">
+                {activeRouteInfo.etas.map((eta, idx) => (
+                  <span
+                    key={eta}
+                    className={`px-2.5 py-1 rounded-[8px] text-[12px] font-bold ${
+                      idx === 0
+                        ? 'bg-[#e8f8ef] text-[#0f7b45]'
+                        : 'bg-[#fff5e6] text-[#c26a0d]'
+                    }`}
+                  >
+                    {eta}
+                  </span>
+                ))}
+              </div>
+
+              {/* Time Table Link */}
+              <button
+                type="button"
+                onClick={() => setShowTimetable((prev) => !prev)}
+                className="mt-4 inline-block text-[13.5px] font-semibold text-[#0066cc] underline underline-offset-2 cursor-pointer"
+              >
+                Time Table
+              </button>
+
+              {showTimetable && (
+                <div className="mt-3 pt-3 border-t border-slate-100 grid grid-cols-3 gap-2">
+                  {activeRouteInfo.timetable.map((t) => (
+                    <span
+                      key={t}
+                      className="text-center text-[11px] font-mono font-bold text-slate-600 bg-slate-50 py-1.5 rounded-lg border border-slate-100"
+                    >
+                      {t}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Bottom White Payment Dock */}
+          <div className="bg-white px-4 pt-3.5 pb-6 shadow-[0_-6px_20px_rgba(15,23,42,0.06)] space-y-3.5 shrink-0">
+            <div className="flex items-center justify-between">
+              <div className="text-[13.5px] font-medium text-[#70757a] leading-tight">
+                Ticket payment
+                <br />
+                information
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setPassengers((p) => (p >= 5 ? 1 : p + 1))}
+                className="bg-[#f4f5f7] hover:bg-slate-200/80 text-slate-900 font-semibold text-[13.5px] px-3.5 py-2 rounded-full inline-flex items-center gap-1.5 cursor-pointer active:scale-95 transition-transform"
+                title="Tap to change ticket count"
+              >
+                <span>{passengers.toString().padStart(2, '0')} Ticket{passengers > 1 ? 's' : ''}</span>
+                <ChevronRight className="w-4 h-4 text-slate-500" />
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleBookBus}
+              disabled={boardingStop === dropStop}
+              className={`w-full h-[52px] rounded-[16px] text-white font-bold text-[15.5px] shadow-md transition-all ${
+                boardingStop === dropStop
+                  ? 'bg-slate-300 cursor-not-allowed'
+                  : 'bg-[#ea4b51] hover:bg-[#dc3c42] active:scale-[0.985] cursor-pointer'
+              }`}
+            >
+              Book Bus @ ₹{totalFare}
+            </button>
+          </div>
+        </div>
+      </motion.div>
+    );
+  }
+
+  /* === STEP 1: EXACT 5-DIGIT BUS CODE & SCAN QR SCREEN (image_5a7be9c8.png) === */
   return (
     <motion.div
       initial={{ opacity: 0, y: 20 }}
@@ -328,12 +621,10 @@ export const QrScannerOverlay: React.FC<QrScannerOverlayProps> = ({
       transition={{ duration: 0.2 }}
       className="absolute inset-0 z-50 bg-black flex flex-col justify-between overflow-hidden select-none font-sans"
     >
-      {/* Hidden canvas for jsQR frame decoding */}
       <canvas ref={canvasRef} className="hidden" />
 
       {/* TOP PURE BLACK VIEWFINDER AREA */}
       <div className="relative flex-1 min-h-[34%] bg-black flex flex-col items-center justify-center overflow-hidden">
-        {/* Live camera feed when Scan QR is toggled on */}
         {isScanningQr && (
           <video
             ref={videoRef}
@@ -345,7 +636,6 @@ export const QrScannerOverlay: React.FC<QrScannerOverlayProps> = ({
           />
         )}
 
-        {/* Viewfinder brackets: exact 2 top brackets in OTP mode, full 4-corner live scan box when Scan QR active */}
         {!isScanningQr ? (
           <div className="relative w-[220px] h-[110px] -mt-4 flex items-start justify-between pointer-events-none">
             <span className="w-[34px] h-[34px] border-t-[3px] border-l-[3px] border-white rounded-tl-[16px]" />
@@ -367,15 +657,14 @@ export const QrScannerOverlay: React.FC<QrScannerOverlayProps> = ({
             </div>
             <button
               type="button"
-              onClick={handleSimulateQrDetect}
+              onClick={() => openConfirmationForCode(['J', '2', '1', '1', '1'])}
               className="text-[11px] font-semibold text-sky-300 underline cursor-pointer"
             >
-              Tap to simulate QR scan (S4821)
+              Tap to simulate QR scan (J2111)
             </button>
           </div>
         )}
 
-        {/* Bottom row inside black camera zone: Circular Back button + Scan QR pill */}
         <div className="absolute bottom-4 inset-x-4 flex items-center justify-center z-20">
           <button
             type="button"
@@ -393,12 +682,9 @@ export const QrScannerOverlay: React.FC<QrScannerOverlayProps> = ({
             type="button"
             onClick={() => setIsScanningQr((prev) => !prev)}
             className={`h-[44px] px-5 rounded-full shadow-lg flex items-center gap-2 font-sans font-bold text-[15px] active:scale-95 transition-all cursor-pointer ${
-              isScanningQr
-                ? 'bg-[#0066cc] text-white'
-                : 'bg-white text-[#0066cc]'
+              isScanningQr ? 'bg-[#0066cc] text-white' : 'bg-white text-[#0066cc]'
             }`}
           >
-            {/* Compact QR viewfinder icon */}
             <svg viewBox="0 0 24 24" className="w-5 h-5 stroke-current fill-none stroke-[2.2]" aria-hidden="true">
               <path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2" strokeLinecap="round" />
               <rect x="7.5" y="7.5" width="3.5" height="3.5" rx="0.5" fill="currentColor" stroke="none" />
@@ -413,303 +699,134 @@ export const QrScannerOverlay: React.FC<QrScannerOverlayProps> = ({
 
       {/* BOTTOM WHITE ROUNDED SHEET */}
       <div className="relative bg-white rounded-t-[32px] pt-5 pb-3 flex flex-col shrink-0 shadow-[0_-10px_40px_rgba(0,0,0,0.45)]">
-        <AnimatePresence mode="wait">
-          {step === 'code' && (
-            <motion.div
-              key="step-code"
-              initial={{ opacity: 0, x: -12 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: 12 }}
-              transition={{ duration: 0.16 }}
-              className="flex flex-col"
+        {/* Top Sticker + Thirukkural Quote Card */}
+        <div className="px-6 flex items-center gap-3 mb-7">
+          <BlueOtpStickerSvg />
+          <div className="flex-1 min-w-0 border border-[#9ca3af]/60 rounded-[14px] px-2.5 py-1.5 flex items-center gap-2 bg-white">
+            <ThiruvalluvarAvatarSvg />
+            <p
+              className="text-[10.5px] leading-[1.45] font-semibold text-[#5f6368] tracking-tight"
+              style={{ fontFamily: "'Noto Sans Tamil', system-ui, sans-serif" }}
             >
-              {/* Top Sticker + Thirukkural Quote Card */}
-              <div className="px-6 flex items-center gap-3 mb-7">
-                <BlueOtpStickerSvg />
-                <div className="flex-1 min-w-0 border border-[#9ca3af]/60 rounded-[14px] px-2.5 py-1.5 flex items-center gap-2 bg-white">
-                  <ThiruvalluvarAvatarSvg />
-                  <p
-                    className="text-[10.5px] leading-[1.45] font-semibold text-[#5f6368] tracking-tight"
-                    style={{ fontFamily: "'Noto Sans Tamil', system-ui, sans-serif" }}
-                  >
-                    தெய்வத்தான் ஆகா தெனினும் முயற்சிதன்
-                    <br />
-                    மெய்வருத்தக் கூலி தரும்
-                  </p>
-                </div>
-              </div>
+              தெய்வத்தான் ஆகா தெனினும் முயற்சிதன்
+              <br />
+              மெய்வருத்தக் கூலி தரும்
+            </p>
+          </div>
+        </div>
 
-              {/* 5-Digit Bus Number Code Slots (1 Letter Prefix + 4 Digits) */}
-              <div className="px-8 mb-6">
-                <div className="grid grid-cols-5 gap-3 items-end">
-                  {[0, 1, 2, 3, 4].map((slotIdx) => {
-                    const char = codeChars[slotIdx] || '';
-                    const isNext = slotIdx === codeChars.length;
-                    return (
-                      <div key={slotIdx} className="flex flex-col items-center">
-                        <span
-                          className={`h-9 flex items-end justify-center pb-1 text-[26px] font-bold font-mono leading-none ${
-                            char ? 'text-[#111827]' : 'text-transparent'
-                          }`}
-                        >
-                          {char || '0'}
-                        </span>
-                        <span
-                          className={`w-full h-[3.5px] rounded-full transition-colors ${
-                            char
-                              ? 'bg-[#111827]'
-                              : isNext
-                                ? 'bg-[#1f8cff]'
-                                : 'bg-[#c4c6ca]'
-                          }`}
-                        />
-                      </div>
-                    );
-                  })}
-                </div>
-                {prefixHint && (
-                  <p className="text-[11px] font-semibold text-[#f04832] text-center mt-2">
-                    Pick a letter first: I, S, J, K, or L
-                  </p>
-                )}
-              </div>
-
-              {/* Book Bus Ticket >> Button */}
-              <div className="px-5 mb-4">
-                <button
-                  type="button"
-                  disabled={!isCodeComplete}
-                  onClick={handleProceedToStops}
-                  className={`w-full h-[52px] rounded-[16px] flex items-center justify-center gap-1.5 text-[15.5px] font-bold transition-all ${
-                    isCodeComplete
-                      ? 'bg-gradient-to-r from-[#1f8cff] via-[#4a5cff] to-[#6a4cff] text-white shadow-[0_8px_20px_rgba(74,92,255,0.38)] active:scale-[0.98] cursor-pointer'
-                      : 'bg-[#cbcbcb] text-white cursor-not-allowed'
-                  }`}
-                >
-                  <span>Book Bus Ticket</span>
-                  <ChevronsRight className="w-5 h-5 stroke-[2.3]" />
-                </button>
-              </div>
-
-              {/* Letter Prefix Row: I S J K L */}
-              <div className="px-2.5 grid grid-cols-5 gap-2 mb-3">
-                {LETTER_PREFIXES.map((letter) => {
-                  const isSelected = codeChars[0] === letter;
-                  return (
-                    <button
-                      key={letter}
-                      type="button"
-                      onClick={() => handlePrefixTap(letter)}
-                      className={`h-[46px] rounded-[20px] border text-[20px] font-bold font-mono flex items-center justify-center transition-all active:scale-95 cursor-pointer ${
-                        isSelected
-                          ? 'bg-[#eef4ff] border-[#1f8cff] text-[#1d4ed8] shadow-xs'
-                          : 'bg-white border-slate-200/90 text-[#5f6368] hover:bg-slate-50'
-                      }`}
-                    >
-                      {letter}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Custom 3x4 Numeric Keypad */}
-              <div className="grid grid-cols-3 text-center">
-                {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((digit) => (
-                  <button
-                    key={digit}
-                    type="button"
-                    onClick={() => handleDigitTap(digit)}
-                    className={`h-[56px] bg-[#fafafa] hover:bg-[#f1f3f5] active:bg-[#e8ebee] text-[24px] font-mono font-bold transition-colors cursor-pointer ${
-                      hasPrefix ? 'text-[#374151]' : 'text-[#bfc3c8]'
+        {/* 5-Digit Bus Number Code Slots */}
+        <div className="px-8 mb-6">
+          <div className="grid grid-cols-5 gap-3 items-end">
+            {[0, 1, 2, 3, 4].map((slotIdx) => {
+              const char = codeChars[slotIdx] || '';
+              const isNext = slotIdx === codeChars.length;
+              return (
+                <div key={slotIdx} className="flex flex-col items-center">
+                  <span
+                    className={`h-9 flex items-end justify-center pb-1 text-[26px] font-bold font-mono leading-none ${
+                      char ? 'text-[#111827]' : 'text-transparent'
                     }`}
                   >
-                    {digit}
-                  </button>
-                ))}
-
-                {/* Bottom Row: Clear | 0 | Backspace */}
-                <button
-                  type="button"
-                  onClick={handleClear}
-                  className="h-[56px] bg-white hover:bg-slate-50 active:bg-slate-100 text-[16px] font-mono font-bold text-[#4b5563] transition-colors cursor-pointer"
-                >
-                  Clear
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleDigitTap('0')}
-                  className={`h-[56px] bg-[#fafafa] hover:bg-[#f1f3f5] active:bg-[#e8ebee] text-[24px] font-mono font-bold transition-colors cursor-pointer ${
-                    hasPrefix ? 'text-[#374151]' : 'text-[#bfc3c8]'
-                  }`}
-                >
-                  0
-                </button>
-                <button
-                  type="button"
-                  onClick={handleBackspace}
-                  aria-label="Backspace"
-                  className="h-[56px] bg-white hover:bg-slate-50 active:bg-slate-100 text-[#4b5563] flex items-center justify-center transition-colors cursor-pointer"
-                >
-                  <Delete className="w-6 h-6 stroke-[1.9]" />
-                </button>
-              </div>
-            </motion.div>
-          )}
-
-          {step === 'stops' && (
-            <motion.div
-              key="step-stops"
-              initial={{ opacity: 0, x: 18 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -18 }}
-              transition={{ duration: 0.18 }}
-              className="px-5 pt-1 pb-4 space-y-4"
-            >
-              <div className="flex items-center justify-between">
-                <div>
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#1d4ed8] bg-[#eef4ff] px-2.5 py-1 rounded-full">
-                    <Bus className="w-3.5 h-3.5" />
-                    Bus {codeChars.join('')} • Route {activeRouteInfo.routeNumber}
+                    {char || '0'}
                   </span>
-                  <h3 className="text-lg font-extrabold text-slate-900 mt-2">
-                    Select Boarding & Drop Stops
-                  </h3>
+                  <span
+                    className={`w-full h-[3.5px] rounded-full transition-colors ${
+                      char ? 'bg-[#111827]' : isNext ? 'bg-[#1f8cff]' : 'bg-[#c4c6ca]'
+                    }`}
+                  />
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setStep('code')}
-                  className="text-xs font-bold text-[#0066cc] underline cursor-pointer"
-                >
-                  Change code
-                </button>
-              </div>
+              );
+            })}
+          </div>
+          {prefixHint && (
+            <p className="text-[11px] font-semibold text-[#f04832] text-center mt-2">
+              Pick a letter first: I, S, J, K, or L
+            </p>
+          )}
+        </div>
 
-              <div className="relative bg-slate-50 border border-slate-200/80 rounded-2xl p-3.5 space-y-3">
-                <div>
-                  <label className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1 mb-1">
-                    <MapPin className="w-3 h-3 text-emerald-600" /> Boarding Stop
-                  </label>
-                  <select
-                    value={boardingStop}
-                    onChange={(e) => setBoardingStop(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-900 outline-none focus:border-[#1f8cff]"
-                  >
-                    {activeRouteInfo.stops.map((stop) => (
-                      <option key={stop} value={stop}>
-                        {stop}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+        {/* Book Bus Ticket >> Button */}
+        <div className="px-5 mb-4">
+          <button
+            type="button"
+            disabled={!isCodeComplete}
+            onClick={() => openConfirmationForCode(codeChars)}
+            className={`w-full h-[52px] rounded-[16px] flex items-center justify-center gap-1.5 text-[15.5px] font-bold transition-all ${
+              isCodeComplete
+                ? 'bg-gradient-to-r from-[#1f8cff] via-[#4a5cff] to-[#6a4cff] text-white shadow-[0_8px_20px_rgba(74,92,255,0.38)] active:scale-[0.98] cursor-pointer'
+                : 'bg-[#cbcbcb] text-white cursor-not-allowed'
+            }`}
+          >
+            <span>Book Bus Ticket</span>
+            <ChevronsRight className="w-5 h-5 stroke-[2.3]" />
+          </button>
+        </div>
 
-                <div className="flex items-center justify-end -my-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const prevFrom = boardingStop;
-                      setBoardingStop(dropStop);
-                      setDropStop(prevFrom);
-                    }}
-                    aria-label="Swap stops"
-                    className="w-8 h-8 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-600 hover:text-[#1f8cff] cursor-pointer shadow-xs"
-                  >
-                    <ArrowUpDown className="w-4 h-4" />
-                  </button>
-                </div>
-
-                <div>
-                  <label className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1 mb-1">
-                    <MapPin className="w-3 h-3 text-[#f04832]" /> Drop Stop
-                  </label>
-                  <select
-                    value={dropStop}
-                    onChange={(e) => setDropStop(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-900 outline-none focus:border-[#1f8cff]"
-                  >
-                    {activeRouteInfo.stops.map((stop) => (
-                      <option key={stop} value={stop}>
-                        {stop}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between px-1">
-                <span className="text-xs font-semibold text-slate-500">Estimated MTC Fare</span>
-                <span className="text-2xl font-extrabold text-slate-900 font-mono">
-                  ₹{calculatedFare}
-                </span>
-              </div>
-
-              {boardingStop === dropStop && (
-                <p className="text-xs font-semibold text-[#f04832] text-center">
-                  Please choose two different stops.
-                </p>
-              )}
-
+        {/* Letter Prefix Row: I S J K L */}
+        <div className="px-2.5 grid grid-cols-5 gap-2 mb-3">
+          {LETTER_PREFIXES.map((letter) => {
+            const isSelected = codeChars[0] === letter;
+            return (
               <button
+                key={letter}
                 type="button"
-                disabled={boardingStop === dropStop}
-                onClick={handleConfirmBooking}
-                className={`w-full h-[52px] rounded-[16px] text-white font-bold text-[15.5px] flex items-center justify-center gap-2 transition-all ${
-                  boardingStop === dropStop
-                    ? 'bg-slate-300 cursor-not-allowed'
-                    : 'bg-gradient-to-r from-[#1f8cff] via-[#4a5cff] to-[#6a4cff] shadow-[0_8px_20px_rgba(74,92,255,0.35)] active:scale-[0.98] cursor-pointer'
+                onClick={() => handlePrefixTap(letter)}
+                className={`h-[46px] rounded-[20px] border text-[20px] font-bold font-mono flex items-center justify-center transition-all active:scale-95 cursor-pointer ${
+                  isSelected
+                    ? 'bg-[#eef4ff] border-[#1f8cff] text-[#1d4ed8] shadow-xs'
+                    : 'bg-white border-slate-200/90 text-[#5f6368] hover:bg-slate-50'
                 }`}
               >
-                <Ticket className="w-4.5 h-4.5" />
-                <span>Pay ₹{calculatedFare} & Issue Ticket</span>
+                {letter}
               </button>
-            </motion.div>
-          )}
+            );
+          })}
+        </div>
 
-          {step === 'success' && issuedTicket && (
-            <motion.div
-              key="step-success"
-              initial={{ opacity: 0, scale: 0.94 }}
-              animate={{ opacity: 1, scale: 1 }}
-              className="px-6 py-6 text-center space-y-4"
+        {/* Custom 3x4 Numeric Keypad */}
+        <div className="grid grid-cols-3 text-center">
+          {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((digit) => (
+            <button
+              key={digit}
+              type="button"
+              onClick={() => handleDigitTap(digit)}
+              className={`h-[56px] bg-[#fafafa] hover:bg-[#f1f3f5] active:bg-[#e8ebee] text-[24px] font-mono font-bold transition-colors cursor-pointer ${
+                hasPrefix ? 'text-[#374151]' : 'text-[#bfc3c8]'
+              }`}
             >
-              <div className="w-14 h-14 mx-auto rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center">
-                <CheckCircle2 className="w-8 h-8" />
-              </div>
-              <div className="space-y-1">
-                <h3 className="text-xl font-extrabold text-slate-900">Ticket Issued!</h3>
-                <p className="text-xs font-medium text-slate-500">
-                  Your active ticket is now saved at the top of Past Tickets.
-                </p>
-              </div>
-              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 text-left space-y-2 text-xs">
-                <div className="flex justify-between">
-                  <span className="text-slate-500 font-medium">Bus Code</span>
-                  <span className="font-mono font-bold text-slate-900">
-                    {issuedTicket.busCode} ({issuedTicket.routeNumber})
-                  </span>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <span className="text-slate-500 font-medium shrink-0">Route</span>
-                  <span className="font-bold text-slate-900 text-right truncate">
-                    {issuedTicket.source} → {issuedTicket.destination}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500 font-medium">Fare Paid</span>
-                  <span className="font-mono font-extrabold text-emerald-700">
-                    ₹{issuedTicket.price}
-                  </span>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={onClose}
-                className="w-full h-[50px] rounded-[16px] bg-gradient-to-r from-[#1f8cff] via-[#4a5cff] to-[#6a4cff] text-white font-bold text-sm shadow-lg active:scale-[0.98] transition-transform cursor-pointer"
-              >
-                View My Tickets
-              </button>
-            </motion.div>
-          )}
-        </AnimatePresence>
+              {digit}
+            </button>
+          ))}
+
+          <button
+            type="button"
+            onClick={() => {
+              setCodeChars([]);
+              setPrefixHint(false);
+            }}
+            className="h-[56px] bg-white hover:bg-slate-50 active:bg-slate-100 text-[16px] font-mono font-bold text-[#4b5563] transition-colors cursor-pointer"
+          >
+            Clear
+          </button>
+          <button
+            type="button"
+            onClick={() => handleDigitTap('0')}
+            className={`h-[56px] bg-[#fafafa] hover:bg-[#f1f3f5] active:bg-[#e8ebee] text-[24px] font-mono font-bold transition-colors cursor-pointer ${
+              hasPrefix ? 'text-[#374151]' : 'text-[#bfc3c8]'
+            }`}
+          >
+            0
+          </button>
+          <button
+            type="button"
+            onClick={() => setCodeChars((prev) => prev.slice(0, -1))}
+            aria-label="Backspace"
+            className="h-[56px] bg-white hover:bg-slate-50 active:bg-slate-100 text-[#4b5563] flex items-center justify-center transition-colors cursor-pointer"
+          >
+            <Delete className="w-6 h-6 stroke-[1.9]" />
+          </button>
+        </div>
 
         {/* Bottom Android Gesture Handle */}
         <div

@@ -44,6 +44,7 @@ import QrScannerOverlay from './components/QrScannerOverlay';
 import SplashScreen from './components/SplashScreen';
 import HomePage from './components/HomePage';
 import FloatingNavbar from './components/FloatingNavbar';
+import DigitalTicketModal from './components/DigitalTicketModal';
 
 export default function App() {
   const [showSplash, setShowSplash] = useState<boolean>(true);
@@ -72,7 +73,19 @@ export default function App() {
     return saved ? JSON.parse(saved) : INITIAL_PASS;
   });
   const [activeTab, setActiveTab] = useState<TabType>('home');
-  const [tickets, setTickets] = useState<TicketItem[]>(INITIAL_PAST_TICKETS);
+  const [selectedTicket, setSelectedTicket] = useState<TicketItem | null>(null);
+  const [tickets, setTickets] = useState<TicketItem[]>(() => {
+    try {
+      const saved = localStorage.getItem('findback_tickets');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {
+      // Fallback to default tickets if storage is corrupted
+    }
+    return INITIAL_PAST_TICKETS;
+  });
   const [isOffline, setIsOffline] = useState<boolean>(() => {
     return localStorage.getItem('findback_offline') === 'true';
   });
@@ -88,6 +101,10 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('findback_pass', JSON.stringify(pass));
   }, [pass]);
+
+  useEffect(() => {
+    localStorage.setItem('findback_tickets', JSON.stringify(tickets));
+  }, [tickets]);
 
   const handleAadhaarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const rawVal = e.target.value.replace(/[^\d]/g, '').slice(0, 12);
@@ -625,7 +642,10 @@ export default function App() {
                         animate={{ opacity: 1, y: 0 }}
                         className="absolute inset-x-0 top-7 bottom-0 flex flex-col overflow-y-auto no-scrollbar bg-[#fafafa]"
                       >
-                        <TicketSimulator tickets={tickets} />
+                        <TicketSimulator
+                          tickets={tickets}
+                          onSelectTicket={(tkt) => setSelectedTicket(tkt)}
+                        />
                       </motion.div>
                     )}
 
@@ -691,25 +711,32 @@ export default function App() {
                         onClose={() => setShowScanner(false)}
                         onSuccess={(info) => {
                           const newTicket: TicketItem = {
-                            id: `TKT-${Date.now()}`,
+                            id: info.id,
+                            ticketCodeId: info.ticketCodeId,
+                            busCode: info.busCode,
+                            routeNumber: info.routeNumber,
+                            tier: info.tier,
+                            passengers: info.passengers,
+                            expiresAt: info.expiresAt,
                             category: `BUS ${info.routeNumber}`,
                             source: info.source,
                             destination: info.destination,
                             price: info.price,
-                            date: new Date().toLocaleDateString('en-US', {
-                              month: 'short',
-                              day: 'numeric',
-                              year: 'numeric',
-                            }),
-                            time: new Date().toLocaleTimeString('en-US', {
-                              hour: 'numeric',
-                              minute: '2-digit',
-                            }),
+                            date: info.date,
+                            time: info.time,
                             status: 'Active',
                           };
                           setTickets((prev) => [newTicket, ...prev]);
                           setActiveTab('ticket');
                         }}
+                      />
+                    )}
+
+                    {/* 0b. Selected Digital Ticket Viewer */}
+                    {selectedTicket && (
+                      <DigitalTicketModal
+                        ticket={selectedTicket}
+                        onClose={() => setSelectedTicket(null)}
                       />
                     )}
                     {/* 1. Configuration Drawer */}

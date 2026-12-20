@@ -4,6 +4,12 @@ import { Bus3DIcon } from './TransitIllustrations';
 
 export interface TicketItem {
   id: string;
+  ticketCodeId?: string;
+  busCode?: string;
+  routeNumber?: string;
+  tier?: string;
+  passengers?: number;
+  expiresAt?: number;
   category: string;
   source: string;
   destination: string;
@@ -16,6 +22,11 @@ export interface TicketItem {
 export const INITIAL_PAST_TICKETS: TicketItem[] = [
   {
     id: 'TKT-101',
+    ticketCodeId: '20382491',
+    busCode: 'J2111',
+    routeNumber: '37',
+    tier: 'Delux',
+    passengers: 1,
     category: 'BUS',
     source: 'Tambaram West Bus Stand',
     destination: 'MEDAVAKKAM RD.JN',
@@ -26,6 +37,11 @@ export const INITIAL_PAST_TICKETS: TicketItem[] = [
   },
   {
     id: 'TKT-102',
+    ticketCodeId: '20379104',
+    busCode: 'S4821',
+    routeNumber: '102',
+    tier: 'Ordinary',
+    passengers: 1,
     category: 'BUS',
     source: 'MANNIVAKKAM W.TANK',
     destination: 'TAMBARAM VETTRI NAGAR',
@@ -36,6 +52,11 @@ export const INITIAL_PAST_TICKETS: TicketItem[] = [
   },
   {
     id: 'TKT-103',
+    ticketCodeId: '20364819',
+    busCode: 'K1940',
+    routeNumber: '570',
+    tier: 'AC',
+    passengers: 1,
     category: 'BUS',
     source: 'SHOLINGANALLUR P.U.OFFICE',
     destination: 'PUTHUNAGAR',
@@ -46,6 +67,11 @@ export const INITIAL_PAST_TICKETS: TicketItem[] = [
   },
   {
     id: 'TKT-104',
+    ticketCodeId: '20351280',
+    busCode: 'I3012',
+    routeNumber: '21G',
+    tier: 'Express',
+    passengers: 1,
     category: 'BUS',
     source: 'VELACHERY',
     destination: 'GURU NANAK COLLEGE',
@@ -56,6 +82,11 @@ export const INITIAL_PAST_TICKETS: TicketItem[] = [
   },
   {
     id: 'TKT-105',
+    ticketCodeId: '20348902',
+    busCode: 'L7720',
+    routeNumber: 'M70',
+    tier: 'Delux',
+    passengers: 1,
     category: 'BUS',
     source: 'Tambaram West Bus Stand',
     destination: 'Sithalapakkam',
@@ -66,6 +97,11 @@ export const INITIAL_PAST_TICKETS: TicketItem[] = [
   },
   {
     id: 'TKT-106',
+    ticketCodeId: '20341015',
+    busCode: 'J1104',
+    routeNumber: '19B',
+    tier: 'Ordinary',
+    passengers: 1,
     category: 'BUS',
     source: 'CHITHALAPAKKAM JUNCTION',
     destination: 'Sithalapakkam',
@@ -78,9 +114,13 @@ export const INITIAL_PAST_TICKETS: TicketItem[] = [
 
 interface TicketSimulatorProps {
   tickets?: TicketItem[];
+  onSelectTicket?: (ticket: TicketItem) => void;
 }
 
-export default function TicketSimulator({ tickets = INITIAL_PAST_TICKETS }: TicketSimulatorProps) {
+export default function TicketSimulator({
+  tickets = INITIAL_PAST_TICKETS,
+  onSelectTicket,
+}: TicketSimulatorProps) {
   return (
     <div className="flex flex-col min-h-full bg-[#fafafa] text-slate-800 px-3.5 pt-4 pb-32 font-sans select-none">
       {/* Centered clean screen title matching the screenshot */}
@@ -94,9 +134,13 @@ export default function TicketSimulator({ tickets = INITIAL_PAST_TICKETS }: Tick
           const isActive = tkt.status === 'Active';
 
           return (
-            <div
+            <button
               key={tkt.id}
-              className="relative bg-white rounded-[20px] pl-0 pr-4 pt-3.5 pb-3.5 shadow-[0_1px_8px_rgba(15,23,42,0.035)] border border-slate-100 overflow-hidden"
+              type="button"
+              onClick={() => onSelectTicket?.(tkt)}
+              className={`w-full text-left relative bg-white rounded-[20px] pl-0 pr-4 pt-3.5 pb-3.5 shadow-[0_1px_8px_rgba(15,23,42,0.035)] border overflow-hidden transition-transform active:scale-[0.985] cursor-pointer ${
+                isActive ? 'border-emerald-200 ring-1 ring-emerald-100' : 'border-slate-100'
+              }`}
             >
               {/* Top Row: Faded left 3D bus + Route details + Fare */}
               <div className="flex items-start justify-between gap-2">
@@ -124,6 +168,11 @@ export default function TicketSimulator({ tickets = INITIAL_PAST_TICKETS }: Tick
                       <span className="bg-[#fef8df] text-[#e5b93a] text-[10.5px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-[6px] leading-none">
                         {tkt.category}
                       </span>
+                      {isActive && tkt.busCode && (
+                        <span className="bg-blue-50 text-[#0069e8] text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-[5px] leading-none">
+                          {tkt.busCode}
+                        </span>
+                      )}
                     </div>
 
                     <h3
@@ -195,7 +244,7 @@ export default function TicketSimulator({ tickets = INITIAL_PAST_TICKETS }: Tick
                   {tkt.status}
                 </span>
               </div>
-            </div>
+            </button>
           );
         })}
       </div>

@@ -237,6 +237,60 @@ export const PremiumBus3DIcon: React.FC<IconProps> = ({ className = 'w-16 h-12' 
 );
 
 /**
+ * Vibrant green isometric AC bus matching the Ticket Confirmation screen.
+ */
+export const GreenBus3DIcon: React.FC<IconProps> = ({ className = 'w-24 h-20' }) => (
+  <svg viewBox="0 0 120 90" className={className} fill="none" aria-hidden="true">
+    <defs>
+      <linearGradient id="greenBusTop" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor="#6ee787" />
+        <stop offset="100%" stopColor="#22c55e" />
+      </linearGradient>
+      <linearGradient id="greenBusSide" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stopColor="#34d399" />
+        <stop offset="100%" stopColor="#16a34a" />
+      </linearGradient>
+      <linearGradient id="greenBusFront" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor="#4ade80" />
+        <stop offset="100%" stopColor="#15803d" />
+      </linearGradient>
+      <radialGradient id="greenBusShadow" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stopColor="#0f172a" stopOpacity="0.22" />
+        <stop offset="100%" stopColor="#0f172a" stopOpacity="0" />
+      </radialGradient>
+    </defs>
+    {/* Ground shadow */}
+    <ellipse cx="62" cy="76" rx="48" ry="10" fill="url(#greenBusShadow)" />
+    {/* Roof */}
+    <path d="M16 32 L68 12 L106 26 L56 48 Z" fill="url(#greenBusTop)" />
+    {/* Roof AC hatch */}
+    <path d="M44 26 L62 19 L74 23 L56 31 Z" fill="#166534" opacity="0.4" />
+    {/* Front face angled left-front */}
+    <path d="M16 32 L56 48 L56 71 L16 54 Z" fill="url(#greenBusFront)" />
+    {/* Side wall angled right */}
+    <path d="M56 48 L106 26 L106 50 L56 71 Z" fill="url(#greenBusSide)" />
+    {/* Light green body stripe */}
+    <path d="M16 49 L56 66 L106 45 L106 48.5 L56 69.5 L16 52.5 Z" fill="#bbf7d0" opacity="0.85" />
+    {/* Front panoramic windshield */}
+    <path d="M21 37 L51 49 L51 60 L21 48 Z" fill="#0b1220" />
+    <path d="M24 38.5 L35 43 L31 51 L22 47.5 Z" fill="#334155" opacity="0.6" />
+    {/* Side windows */}
+    <path d="M62 49 L76 43 L76 54 L62 60 Z" fill="#0f172a" />
+    <path d="M80 41 L99 33 L99 44 L80 52 Z" fill="#0f172a" />
+    {/* Side mirror */}
+    <path d="M16 41 L12 42 L12 48 L15 47 Z" fill="#166534" />
+    {/* Headlights */}
+    <path d="M20 51 L26 53.5 L26 55.8 L20 53.3 Z" fill="#fef9c3" />
+    <path d="M46 62 L52 64.5 L52 66.8 L46 64.3 Z" fill="#fef9c3" />
+    {/* Wheels */}
+    <ellipse cx="70" cy="66.5" rx="6" ry="7" fill="#111827" transform="rotate(-10 70 66.5)" />
+    <ellipse cx="70.5" cy="66.5" rx="2.6" ry="3.2" fill="#cbd5e1" transform="rotate(-10 70.5 66.5)" />
+    <ellipse cx="96" cy="55.5" rx="5.5" ry="6.5" fill="#111827" transform="rotate(-10 96 55.5)" />
+    <ellipse cx="96.5" cy="55.5" rx="2.2" ry="2.8" fill="#cbd5e1" transform="rotate(-10 96.5 55.5)" />
+  </svg>
+);
+
+/**
  * Illustrated green/teal/yellow Chennai skyline & rounded trees horizon behind the search bar.
  */
 export const ChennaiSkylineIllustration: React.FC<{ className?: string }> = ({ className = 'w-full h-24' }) => (
