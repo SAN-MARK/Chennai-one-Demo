@@ -5,9 +5,7 @@ interface SplashScreenProps {
   onComplete: () => void;
 }
 
-const SPLASH_VIDEO_SRC = '/assets/aistudio/Chennai_one_29f726c7.mp4';
-// Hand off smoothly right after the pink-to-orange transition wipe (~4.3s)
-const SPLASH_HANDOFF_SECONDS = 4.35;
+const SPLASH_VIDEO_SRC = '/assets/aistudio/splash_clean.mp4';
 
 export default function SplashScreen({ onComplete }: SplashScreenProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -32,26 +30,20 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
       }
     }
 
-    // Safety fallback in case video stalls or autoplay is blocked
+    // Safety fallback if browser stalls playback
     const fallbackTimer = setTimeout(() => {
       finishOnce();
-    }, 6500);
+    }, 5000);
 
     return () => clearTimeout(fallbackTimer);
   }, []);
 
-  const handleTimeUpdate = () => {
-    const video = videoRef.current;
-    if (!video) return;
-    if (video.currentTime >= SPLASH_HANDOFF_SECONDS) {
-      finishOnce();
-    }
-  };
-
-  const handleOverlayTap = () => {
+  const handleTap = () => {
     if (needsTap && videoRef.current) {
       setNeedsTap(false);
       videoRef.current.play().catch(() => finishOnce());
+    } else {
+      finishOnce();
     }
   };
 
@@ -59,9 +51,9 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
     <motion.div
       initial={{ opacity: 1 }}
       animate={{ opacity: 1 }}
-      exit={{ opacity: 0, transition: { duration: 0.45, ease: 'easeInOut' } }}
-      onClick={handleOverlayTap}
-      className="absolute inset-0 z-[100] bg-white flex items-center justify-center overflow-hidden select-none"
+      exit={{ opacity: 0, transition: { duration: 0.35, ease: 'easeOut' } }}
+      onClick={handleTap}
+      className="absolute inset-0 z-[100] flex items-center justify-center overflow-hidden select-none cursor-pointer bg-gradient-to-br from-[#ec0e73] via-[#f41645] to-[#ff4d12]"
       id="chennai-one-splash-screen"
     >
       <video
@@ -71,7 +63,6 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
         muted
         playsInline
         preload="auto"
-        onTimeUpdate={handleTimeUpdate}
         onEnded={finishOnce}
         onError={finishOnce}
         className="w-full h-full object-cover"
@@ -80,23 +71,12 @@ export default function SplashScreen({ onComplete }: SplashScreenProps) {
       {needsTap && (
         <button
           type="button"
-          onClick={handleOverlayTap}
-          className="absolute bottom-14 left-1/2 -translate-x-1/2 bg-slate-900/80 text-white text-xs font-bold px-4 py-2 rounded-full backdrop-blur-sm cursor-pointer"
+          onClick={handleTap}
+          className="absolute bottom-14 left-1/2 -translate-x-1/2 bg-white/90 text-slate-900 text-xs font-bold px-4 py-2 rounded-full shadow-lg cursor-pointer"
         >
-          Tap to play opening animation
+          Tap to start
         </button>
       )}
-
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          finishOnce();
-        }}
-        className="absolute top-10 right-4 z-10 text-[11px] font-bold text-slate-600 hover:text-slate-900 bg-white/75 hover:bg-white backdrop-blur-sm px-3 py-1 rounded-full shadow-xs transition-all cursor-pointer"
-      >
-        Skip
-      </button>
     </motion.div>
   );
 }
