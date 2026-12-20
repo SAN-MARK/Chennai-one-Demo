@@ -52,13 +52,6 @@ export default function App() {
     return localStorage.getItem('findback_logged_in') === 'true';
   });
 
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setShowSplash(false);
-    }, 2800);
-    return () => clearTimeout(timer);
-  }, []);
-
   const [loginName, setLoginName] = useState('');
   const [loginMobile, setLoginMobile] = useState('');
   const [loginAadhaar, setLoginAadhaar] = useState('');
@@ -404,6 +397,13 @@ export default function App() {
             className="relative w-full max-w-[480px] h-[100vh] md:h-[840px] bg-slate-950 md:rounded-[48px] overflow-hidden shadow-2xl md:border-8 md:border-slate-800 flex flex-col text-white"
             id="smartphone-bezel-frame"
           >
+            {/* FULL-FRAME OPENING VIDEO ANIMATION OVERLAY */}
+            <AnimatePresence>
+              {showSplash && (
+                <SplashScreen onComplete={() => setShowSplash(false)} />
+              )}
+            </AnimatePresence>
+
             {/* Top Smartphone Camera Notch element (Mock Bezel details for realism) */}
             <div className="absolute top-0 inset-x-0 h-7 bg-slate-950 z-50 flex justify-between items-center px-6 text-xs select-none">
               <span className="font-sans font-bold text-slate-400 text-[11px] pointer-events-none">{phoneClock}</span>
@@ -429,13 +429,6 @@ export default function App() {
 
             {/* Smart Screen Canvas Body */}
             <div className="flex-grow flex flex-col pt-7 pb-0 relative overflow-hidden" id="simulated-touch-screen">
-              
-              {/* ANIMATED OPENING SPLASH SCREEN OVERLAY */}
-              <AnimatePresence>
-                {showSplash && (
-                  <SplashScreen onComplete={() => setShowSplash(false)} />
-                )}
-              </AnimatePresence>
 
               {!isLoggedIn ? (
                 /* BEAUTIFUL CHENNAI ONE RED & WHITE LOGIN SCREEN */
