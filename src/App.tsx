@@ -35,7 +35,7 @@ import { INITIAL_USER, INITIAL_PASS, CHENNAI_ROUTES } from './data';
 import PassCard from './components/PassCard';
 import PassForm from './components/PassForm';
 import LiveMap from './components/LiveMap';
-import TicketSimulator from './components/TicketSimulator';
+import TicketSimulator, { INITIAL_PAST_TICKETS, TicketItem } from './components/TicketSimulator';
 import ProfileTab from './components/ProfileTab';
 import HistoryLogs from './components/HistoryLogs';
 import HelpSupport from './components/HelpSupport';
@@ -71,7 +71,8 @@ export default function App() {
     const saved = localStorage.getItem('findback_pass');
     return saved ? JSON.parse(saved) : INITIAL_PASS;
   });
-  const [activeTab, setActiveTab] = useState<TabType>('passes');
+  const [activeTab, setActiveTab] = useState<TabType>('home');
+  const [tickets, setTickets] = useState<TicketItem[]>(INITIAL_PAST_TICKETS);
   const [isOffline, setIsOffline] = useState<boolean>(() => {
     return localStorage.getItem('findback_offline') === 'true';
   });
@@ -617,14 +618,14 @@ export default function App() {
                       </motion.div>
                     )}
 
-                    {/* 4. TICKET SCREEN TAB (Exact match of Image 2 - Past Tickets) */}
+                    {/* 4. TICKET SCREEN TAB (Exact match of Android Past Tickets screenshot) */}
                     {activeTab === 'ticket' && (
                       <motion.div 
                         initial={{ opacity: 0, y: 15 }}
                         animate={{ opacity: 1, y: 0 }}
-                        className="absolute inset-x-0 top-7 bottom-0 flex flex-col overflow-y-auto no-scrollbar"
+                        className="absolute inset-x-0 top-7 bottom-0 flex flex-col overflow-y-auto no-scrollbar bg-[#fafafa]"
                       >
-                        <TicketSimulator />
+                        <TicketSimulator tickets={tickets} />
                       </motion.div>
                     )}
 
@@ -678,11 +679,39 @@ export default function App() {
                   <FloatingNavbar
                     activeTab={activeTab}
                     onChangeTab={setActiveTab}
-                    passBadgeCount={1}
+                    onOpenScanner={() => setShowScanner(true)}
                   />
 
                   {/* OVERLAYS & DRAWER COMPONENTS */}
                   <AnimatePresence>
+                    {/* 0. Scan Ticket / Bus OTP Modal */}
+                    {showScanner && (
+                      <QrScannerOverlay
+                        initialMode={activeTab === 'ticket' ? 'scan' : 'otp'}
+                        onClose={() => setShowScanner(false)}
+                        onSuccess={(info) => {
+                          const newTicket: TicketItem = {
+                            id: `TKT-${Date.now()}`,
+                            category: 'BUS',
+                            source: info.source,
+                            destination: info.destination,
+                            price: info.price,
+                            date: new Date().toLocaleDateString('en-US', {
+                              month: 'short',
+                              day: 'numeric',
+                              year: 'numeric',
+                            }),
+                            time: new Date().toLocaleTimeString('en-US', {
+                              hour: 'numeric',
+                              minute: '2-digit',
+                            }),
+                            status: 'Active',
+                          };
+                          setTickets((prev) => [newTicket, ...prev]);
+                          setActiveTab('ticket');
+                        }}
+                      />
+                    )}
                     {/* 1. Configuration Drawer */}
                     {showConfigurator && (
                       <motion.div 
