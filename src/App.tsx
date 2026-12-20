@@ -692,7 +692,7 @@ export default function App() {
                         onSuccess={(info) => {
                           const newTicket: TicketItem = {
                             id: `TKT-${Date.now()}`,
-                            category: 'BUS',
+                            category: `BUS ${info.routeNumber}`,
                             source: info.source,
                             destination: info.destination,
                             price: info.price,

@@ -1,135 +1,350 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { BusRoute, BusMarker, MapMode } from '../types';
-import { CHENNAI_ROUTES, INITIAL_BUSES, CHENNAI_LANDMARKS } from '../data';
-import { Map, Eye, Compass, Navigation, Radio, Waves, MapPin, Search } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import { MapMode } from '../types';
+import { Crosshair, Navigation, Radio, Search, MapPin } from 'lucide-react';
 
-interface LiveMapProps {
-  onBackToPasses?: () => void;
+interface RealRoute {
+  routeNumber: string;
+  source: string;
+  destination: string;
+  color: string;
+  stops: { name: string; lat: number; lng: number }[];
 }
 
-export default function LiveMap({ onBackToPasses }: LiveMapProps) {
+interface RealBus {
+  id: string;
+  routeNumber: string;
+  segmentIndex: number;
+  progress: number;
+  direction: 1 | -1;
+  speed: number;
+  status: 'On Time' | 'Crowded' | 'Delayed';
+}
+
+const CHENNAI_CENTER: [number, number] = [13.0067, 80.2206];
+
+const TILE_LAYERS: Record<MapMode, { url: string; attribution: string; maxZoom: number }> = {
+  standard: {
+    url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+    attribution: '&copy; OpenStreetMap',
+    maxZoom: 19,
+  },
+  satellite: {
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    attribution: '&copy; Esri',
+    maxZoom: 18,
+  },
+  terrain: {
+    url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
+    attribution: '&copy; OpenTopoMap',
+    maxZoom: 17,
+  },
+};
+
+const REAL_CHENNAI_ROUTES: RealRoute[] = [
+  {
+    routeNumber: '21G',
+    source: 'Broadway',
+    destination: 'Tambaram',
+    color: '#e11d48',
+    stops: [
+      { name: 'Broadway Terminal', lat: 13.0897, lng: 80.2838 },
+      { name: 'Chennai Central', lat: 13.0827, lng: 80.2707 },
+      { name: 'Saidapet', lat: 13.0213, lng: 80.2231 },
+      { name: 'Guindy Estate', lat: 13.0067, lng: 80.2105 },
+      { name: 'Chromepet', lat: 12.9516, lng: 80.1462 },
+      { name: 'Tambaram West', lat: 12.9249, lng: 80.1188 },
+    ],
+  },
+  {
+    routeNumber: '102',
+    source: 'Broadway',
+    destination: 'Siruseri',
+    color: '#2563eb',
+    stops: [
+      { name: 'Broadway Terminal', lat: 13.0897, lng: 80.2838 },
+      { name: 'Marina Beach', lat: 13.0500, lng: 80.2824 },
+      { name: 'Adyar Depot', lat: 13.0012, lng: 80.2565 },
+      { name: 'Thiruvanmiyur', lat: 12.9830, lng: 80.2594 },
+      { name: 'Sholinganallur', lat: 12.9010, lng: 80.2279 },
+      { name: 'Siruseri IT Park', lat: 12.8260, lng: 80.2194 },
+    ],
+  },
+  {
+    routeNumber: '19B',
+    source: 'Saidapet',
+    destination: 'Kelambakkam',
+    color: '#059669',
+    stops: [
+      { name: 'Saidapet', lat: 13.0213, lng: 80.2231 },
+      { name: 'Velachery', lat: 12.9815, lng: 80.2180 },
+      { name: 'Guru Nanak College', lat: 12.9905, lng: 80.2244 },
+      { name: 'Pallikaranai', lat: 12.9349, lng: 80.2071 },
+      { name: 'Medavakkam Rd.Jn', lat: 12.9171, lng: 80.1923 },
+      { name: 'Kelambakkam', lat: 12.7872, lng: 80.2216 },
+    ],
+  },
+  {
+    routeNumber: '570',
+    source: 'CMBT',
+    destination: 'Sholinganallur',
+    color: '#d97706',
+    stops: [
+      { name: 'CMBT Koyambedu', lat: 13.0694, lng: 80.2059 },
+      { name: 'Ashok Pillar', lat: 13.0373, lng: 80.2121 },
+      { name: 'Guindy Estate', lat: 13.0067, lng: 80.2105 },
+      { name: 'Velachery', lat: 12.9815, lng: 80.2180 },
+      { name: 'Sholinganallur', lat: 12.9010, lng: 80.2279 },
+    ],
+  },
+];
+
+const INITIAL_REAL_BUSES: RealBus[] = [
+  { id: 'bus-21g-a', routeNumber: '21G', segmentIndex: 1, progress: 0.35, direction: 1, speed: 34, status: 'On Time' },
+  { id: 'bus-21g-b', routeNumber: '21G', segmentIndex: 4, progress: 0.6, direction: -1, speed: 28, status: 'Crowded' },
+  { id: 'bus-102-a', routeNumber: '102', segmentIndex: 2, progress: 0.25, direction: 1, speed: 38, status: 'On Time' },
+  { id: 'bus-19b-a', routeNumber: '19B', segmentIndex: 1, progress: 0.5, direction: 1, speed: 31, status: 'On Time' },
+  { id: 'bus-570-a', routeNumber: '570', segmentIndex: 2, progress: 0.4, direction: 1, speed: 25, status: 'Delayed' },
+];
+
+export default function LiveMap() {
   const [mapMode, setMapMode] = useState<MapMode>('standard');
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedRoute, setSelectedRoute] = useState<string | null>(null);
-  const [selectedBus, setSelectedBus] = useState<BusMarker | null>(null);
-  const [buses, setBuses] = useState<BusMarker[]>(INITIAL_BUSES);
   const [activeRouteFilter, setActiveRouteFilter] = useState<string[]>(['21G', '102', '19B', '570']);
+  const [selectedRoute, setSelectedRoute] = useState<string | null>(null);
+  const [selectedBusId, setSelectedBusId] = useState<string | null>(null);
+  const [buses, setBuses] = useState<RealBus[]>(INITIAL_REAL_BUSES);
 
-  // Ref for the container to get responsive size
-  const mapContainerRef = useRef<HTMLDivElement>(null);
+  const mapDivRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<L.Map | null>(null);
+  const tileLayerRef = useRef<L.TileLayer | null>(null);
+  const overlayGroupRef = useRef<L.LayerGroup | null>(null);
 
-  // Simulate bus movement along their respective route paths in real-time!
+  // Initialize Leaflet map once
   useEffect(() => {
-    const moveBuses = setInterval(() => {
-      setBuses((prevBuses) =>
-        prevBuses.map((bus) => {
-          // Find matching route
-          const route = CHENNAI_ROUTES.find((r) => r.routeNumber === bus.routeNumber);
+    if (!mapDivRef.current || mapRef.current) return;
+
+    const map = L.map(mapDivRef.current, {
+      center: CHENNAI_CENTER,
+      zoom: 12,
+      zoomControl: false,
+      attributionControl: false,
+    });
+
+    const initialTile = TILE_LAYERS.standard;
+    tileLayerRef.current = L.tileLayer(initialTile.url, {
+      attribution: initialTile.attribution,
+      maxZoom: initialTile.maxZoom,
+    }).addTo(map);
+
+    overlayGroupRef.current = L.layerGroup().addTo(map);
+    mapRef.current = map;
+
+    // Ensure proper layout inside animated tab container
+    setTimeout(() => map.invalidateSize(), 180);
+
+    return () => {
+      map.remove();
+      mapRef.current = null;
+      tileLayerRef.current = null;
+      overlayGroupRef.current = null;
+    };
+  }, []);
+
+  // Switch tile layer when mapMode changes
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (tileLayerRef.current) {
+      map.removeLayer(tileLayerRef.current);
+    }
+    const cfg = TILE_LAYERS[mapMode];
+    tileLayerRef.current = L.tileLayer(cfg.url, {
+      attribution: cfg.attribution,
+      maxZoom: cfg.maxZoom,
+    }).addTo(map);
+    tileLayerRef.current.bringToBack();
+  }, [mapMode]);
+
+  // Smoothly move buses along real Chennai GPS segments
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setBuses((prev) =>
+        prev.map((bus) => {
+          const route = REAL_CHENNAI_ROUTES.find((r) => r.routeNumber === bus.routeNumber);
           if (!route) return bus;
+          const maxSeg = route.stops.length - 2;
+          let nextProgress = bus.progress + 0.08 * bus.direction;
+          let nextSeg = bus.segmentIndex;
+          let nextDir = bus.direction;
 
-          // Find current path index or find closest node
-          // Let's increment or move towards the next coordinate node
-          const path = route.path;
-          
-          // Custom linear interpolation movement logic for visual smoothness
-          // To make it easy, we find where the bus is, and move it 0.5% closer to the next stop
-          // We can maintain a pseudo-progress index on each bus
-          // For simplicity, let's fluctuate the coordinates slightly to represent movement, or cycle them through the route stops!
-          let currentIdx = path.findIndex(node => Math.abs(node.x - bus.x) < 3 && Math.abs(node.y - bus.y) < 3);
-          if (currentIdx === -1) currentIdx = 0;
-
-          const nextIdx = (currentIdx + 1) % path.length;
-          const targetNode = path[nextIdx];
-
-          // Compute step
-          const dx = targetNode.x - bus.x;
-          const dy = targetNode.y - bus.y;
-          const distance = Math.sqrt(dx * dx + dy * dy);
-
-          let nextX = bus.x;
-          let nextY = bus.y;
-          let nextStop = bus.nextStop;
-
-          if (distance < 2.5) {
-            // Arrived at stop, transition to next stop name
-            nextX = targetNode.x;
-            nextY = targetNode.y;
-            const stopIdx = Math.min(nextIdx + 1, route.stops.length - 1);
-            nextStop = route.stops[stopIdx];
-          } else {
-            // Move small step towards target node
-            const speedStep = 1.2; 
-            nextX += (dx / distance) * speedStep;
-            nextY += (dy / distance) * speedStep;
+          if (nextProgress >= 1) {
+            if (nextSeg < maxSeg) {
+              nextSeg += 1;
+              nextProgress = 0;
+            } else {
+              nextProgress = 1;
+              nextDir = -1;
+            }
+          } else if (nextProgress <= 0) {
+            if (nextSeg > 0) {
+              nextSeg -= 1;
+              nextProgress = 1;
+            } else {
+              nextProgress = 0;
+              nextDir = 1;
+            }
           }
 
-          return {
-            ...bus,
-            x: Number(nextX.toFixed(2)),
-            y: Number(nextY.toFixed(2)),
-            nextStop
-          };
+          return { ...bus, segmentIndex: nextSeg, progress: nextProgress, direction: nextDir };
         })
       );
     }, 1500);
-
-    return () => clearInterval(moveBuses);
+    return () => clearInterval(timer);
   }, []);
 
-  // Update selected bus if it moves
+  const filteredRoutes = useMemo(
+    () =>
+      REAL_CHENNAI_ROUTES.filter(
+        (route) =>
+          activeRouteFilter.includes(route.routeNumber) &&
+          (searchQuery.trim() === '' ||
+            route.routeNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            route.source.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            route.destination.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            route.stops.some((s) => s.name.toLowerCase().includes(searchQuery.toLowerCase())))
+      ),
+    [activeRouteFilter, searchQuery]
+  );
+
+  // Sync routes, stops, and live moving bus markers onto the Leaflet map
   useEffect(() => {
-    if (selectedBus) {
-      const updated = buses.find(b => b.id === selectedBus.id);
-      if (updated) {
-        setSelectedBus(updated);
-      }
-    }
-  }, [buses, selectedBus]);
+    const group = overlayGroupRef.current;
+    if (!group) return;
+    group.clearLayers();
+
+    filteredRoutes.forEach((route) => {
+      const isSelected = !selectedRoute || selectedRoute === route.routeNumber;
+      const latLngs: [number, number][] = route.stops.map((s) => [s.lat, s.lng]);
+
+      L.polyline(latLngs, {
+        color: route.color,
+        weight: isSelected ? 5 : 3,
+        opacity: isSelected ? 0.85 : 0.25,
+        lineJoin: 'round',
+      })
+        .on('click', () => {
+          setSelectedRoute(route.routeNumber);
+          setSelectedBusId(null);
+        })
+        .addTo(group);
+
+      route.stops.forEach((stop) => {
+        L.circleMarker([stop.lat, stop.lng], {
+          radius: isSelected ? 5 : 3,
+          fillColor: '#ffffff',
+          color: route.color,
+          weight: 2.5,
+          opacity: isSelected ? 1 : 0.35,
+          fillOpacity: 1,
+        })
+          .bindTooltip(stop.name, { direction: 'top', offset: [0, -6] })
+          .on('click', () => {
+            setSelectedRoute(route.routeNumber);
+            setSelectedBusId(null);
+          })
+          .addTo(group);
+      });
+    });
+
+    buses.forEach((bus) => {
+      if (!activeRouteFilter.includes(bus.routeNumber)) return;
+      if (selectedRoute && bus.routeNumber !== selectedRoute) return;
+      const route = filteredRoutes.find((r) => r.routeNumber === bus.routeNumber);
+      if (!route) return;
+
+      const a = route.stops[bus.segmentIndex];
+      const b = route.stops[bus.segmentIndex + 1];
+      if (!a || !b) return;
+
+      const lat = a.lat + (b.lat - a.lat) * bus.progress;
+      const lng = a.lng + (b.lng - a.lng) * bus.progress;
+      const isBusSelected = selectedBusId === bus.id;
+
+      const icon = L.divIcon({
+        className: 'custom-mtc-bus-marker',
+        html: `<div style="
+          display:flex;align-items:center;justify-content:center;
+          min-width:34px;height:24px;padding:0 7px;
+          border-radius:999px;background:${route.color};color:#ffffff;
+          font:800 10px/1 'DM Mono', monospace;
+          border:2.5px solid #ffffff;
+          box-shadow:0 4px 12px rgba(0,0,0,0.32);
+          transform:scale(${isBusSelected ? 1.18 : 1});
+          transition:transform 0.2s ease;
+        ">${bus.routeNumber}</div>`,
+        iconSize: [36, 24],
+        iconAnchor: [18, 12],
+      });
+
+      L.marker([lat, lng], { icon })
+        .on('click', () => {
+          setSelectedBusId(bus.id);
+          setSelectedRoute(bus.routeNumber);
+          mapRef.current?.panTo([lat, lng], { animate: true });
+        })
+        .addTo(group);
+    });
+  }, [filteredRoutes, buses, activeRouteFilter, selectedRoute, selectedBusId]);
 
   const handleRouteToggle = (routeNo: string) => {
     if (activeRouteFilter.includes(routeNo)) {
-      setActiveRouteFilter(activeRouteFilter.filter((r) => r !== routeNo));
+      const next = activeRouteFilter.filter((r) => r !== routeNo);
+      setActiveRouteFilter(next);
       if (selectedRoute === routeNo) setSelectedRoute(null);
     } else {
       setActiveRouteFilter([...activeRouteFilter, routeNo]);
     }
   };
 
-  const filteredRoutes = CHENNAI_ROUTES.filter(route => 
-    activeRouteFilter.includes(route.routeNumber) &&
-    (route.routeNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
-     route.source.toLowerCase().includes(searchQuery.toLowerCase()) ||
-     route.destination.toLowerCase().includes(searchQuery.toLowerCase()))
-  );
+  const handleRecenter = () => {
+    mapRef.current?.setView(CHENNAI_CENTER, 12, { animate: true });
+  };
 
-  const displayedBuses = buses.filter(bus => 
-    activeRouteFilter.includes(bus.routeNumber) &&
-    (!selectedRoute || bus.routeNumber === selectedRoute)
-  );
+  const selectedBus = buses.find((b) => b.id === selectedBusId) || null;
+  const selectedBusRoute = selectedBus
+    ? REAL_CHENNAI_ROUTES.find((r) => r.routeNumber === selectedBus.routeNumber)
+    : null;
+  const activeRouteObj = selectedRoute
+    ? REAL_CHENNAI_ROUTES.find((r) => r.routeNumber === selectedRoute)
+    : null;
 
   return (
     <div className="flex flex-col h-full bg-[#f8f9fa] text-slate-800 font-sans" id="chennai-live-bus-map">
-      
-      {/* Upper control layout */}
-      <div className="p-4 bg-white border-b border-slate-200/80 space-y-3 shrink-0">
-        <div className="flex items-center justify-between">
+      {/* Upper control header */}
+      <div className="p-3.5 bg-white border-b border-slate-200/80 space-y-2.5 shrink-0 z-10">
+        <div className="flex items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-display font-black flex items-center gap-1.5 text-slate-900">
-              <Radio className="w-4 h-4 animate-pulse text-red-500" />
-              Live MTC Tracker
+              <Radio className="w-4 h-4 text-rose-500 animate-pulse" />
+              Live MTC Chennai Map
             </h2>
-            <p className="text-[10px] text-slate-500 font-semibold uppercase font-sans tracking-wider">MTC Spatial Diagnostics</p>
+            <p className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider">
+              Real OpenStreetMap Corridor
+            </p>
           </div>
 
-          {/* Tile switcher */}
-          <div className="flex bg-slate-100 p-0.5 rounded-xl border border-slate-200 text-[10px] font-bold">
+          {/* Multi-mode tile switcher */}
+          <div className="flex bg-slate-100 p-0.5 rounded-xl border border-slate-200 text-[10px] font-bold shrink-0">
             {(['standard', 'satellite', 'terrain'] as MapMode[]).map((mode) => (
               <button
                 key={mode}
+                type="button"
                 onClick={() => setMapMode(mode)}
-                className={`px-2.5 py-1 rounded-lg capitalize transition-all ${
-                  mapMode === mode 
-                    ? 'bg-gradient-to-r from-[#ff0a24] to-[#db0060] text-white font-extrabold shadow-xs' 
+                className={`px-2 py-1 rounded-lg capitalize transition-all cursor-pointer ${
+                  mapMode === mode
+                    ? 'bg-gradient-to-r from-[#ff0a24] to-[#db0060] text-white shadow-xs'
                     : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
@@ -139,353 +354,170 @@ export default function LiveMap({ onBackToPasses }: LiveMapProps) {
           </div>
         </div>
 
-        {/* Route filters and Search */}
-        <div className="flex gap-2">
-          <div className="relative flex-grow">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              placeholder="Search route or stop..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-slate-50 border border-slate-200 rounded-xl py-2 pl-10 pr-4 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-red-500"
-            />
-          </div>
+        {/* Search stop or route */}
+        <div className="relative">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            placeholder="Search route or Chennai stop..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full bg-slate-50 border border-slate-200 rounded-xl py-2 pl-9 pr-3 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-rose-500"
+          />
         </div>
 
-        {/* Route Pills Selector */}
+        {/* Route Filter Pills */}
         <div className="flex gap-1.5 overflow-x-auto no-scrollbar py-0.5">
-          {CHENNAI_ROUTES.map((route) => {
+          {REAL_CHENNAI_ROUTES.map((route) => {
             const isActive = activeRouteFilter.includes(route.routeNumber);
             return (
               <button
                 key={route.routeNumber}
+                type="button"
                 onClick={() => handleRouteToggle(route.routeNumber)}
-                className={`px-3 py-1.5 rounded-full text-[10px] font-mono font-extrabold flex items-center gap-1.5 border transition-all shrink-0 ${
-                  isActive 
-                    ? 'bg-slate-850 border-slate-800 text-white shadow-xs' 
+                className={`px-3 py-1 rounded-full text-[10px] font-mono font-extrabold flex items-center gap-1.5 border transition-all shrink-0 cursor-pointer ${
+                  isActive
+                    ? 'bg-slate-900 border-slate-900 text-white'
                     : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'
                 }`}
               >
-                <span className="w-2 h-2 rounded-full" style={{ backgroundColor: isActive ? route.color : '#94a3b8' }} />
-                Route {route.routeNumber}
+                <span
+                  className="w-2 h-2 rounded-full"
+                  style={{ backgroundColor: isActive ? route.color : '#94a3b8' }}
+                />
+                {route.routeNumber}
               </button>
             );
           })}
         </div>
       </div>
 
-      {/* MAP CANVAS CONTAINER */}
-      <div 
-        ref={mapContainerRef} 
-        className={`relative flex-grow overflow-hidden select-none transition-colors duration-500 ${
-          mapMode === 'standard' ? 'bg-[#f1f5f9]' :
-          mapMode === 'satellite' ? 'bg-[#0f172a]' :
-          'bg-[#fafaf9]'
-        }`}
-        id="map-canvas-frame"
-      >
-        {/* Dynamic Map Rendering with SVG */}
-        <svg 
-          viewBox="0 0 100 100" 
-          className="w-full h-full"
-          preserveAspectRatio="none"
+      {/* Real Interactive Leaflet Map Canvas */}
+      <div className="relative flex-grow min-h-[260px] z-0">
+        <div ref={mapDivRef} className="w-full h-full" />
+
+        {/* Recenter button */}
+        <button
+          type="button"
+          onClick={handleRecenter}
+          aria-label="Recenter on Chennai"
+          className="absolute bottom-4 right-4 z-[400] w-10 h-10 rounded-full bg-white shadow-lg border border-slate-200 flex items-center justify-center text-slate-800 hover:bg-slate-50 active:scale-95 transition-all cursor-pointer"
         >
-          {/* MAP MODE SPECIFIC BACKDROP */}
-
-          {/* 1. Water: Bay of Bengal (always on the right side from x=75 to x=100) */}
-          <path 
-            d="M 75 0 L 100 0 L 100 100 L 80 100 Q 77 50 75 0 Z" 
-            fill={
-              mapMode === 'standard' ? '#bae6fd' : 
-              mapMode === 'satellite' ? '#083344' : 
-              '#e0f2fe'
-            }
-            className="transition-colors duration-500"
-          />
-
-          {/* Standard Map styling grids */}
-          {mapMode === 'standard' && (
-            <>
-              {/* Ground Grid Lines */}
-              <line x1="0" y1="20" x2="100" y2="20" stroke="#cbd5e1" strokeWidth="0.15" />
-              <line x1="0" y1="40" x2="100" y2="40" stroke="#cbd5e1" strokeWidth="0.15" />
-              <line x1="0" y1="60" x2="100" y2="60" stroke="#cbd5e1" strokeWidth="0.15" />
-              <line x1="0" y1="80" x2="100" y2="80" stroke="#cbd5e1" strokeWidth="0.15" />
-              <line x1="20" y1="0" x2="20" y2="100" stroke="#cbd5e1" strokeWidth="0.15" />
-              <line x1="40" y1="0" x2="40" y2="100" stroke="#cbd5e1" strokeWidth="0.15" />
-              <line x1="60" y1="0" x2="60" y2="100" stroke="#cbd5e1" strokeWidth="0.15" />
-              <line x1="80" y1="0" x2="80" y2="100" stroke="#cbd5e1" strokeWidth="0.15" />
-            </>
-          )}
-
-          {/* Satellite Map styling grids */}
-          {mapMode === 'satellite' && (
-            <>
-              {/* Dense urban grid rectangles overlay */}
-              <rect x="5" y="5" width="20" height="20" fill="#142116" opacity="0.3" rx="2" />
-              <rect x="30" y="8" width="35" height="25" fill="#171c26" opacity="0.4" rx="3" />
-              <rect x="10" y="55" width="22" height="30" fill="#1d2217" opacity="0.3" rx="2" />
-              {/* Radar radial scans sweep */}
-              <circle cx="48" cy="25" r="25" stroke="#22c55e" strokeWidth="0.05" fill="none" opacity="0.1" strokeDasharray="1 3" />
-              <circle cx="48" cy="25" r="10" stroke="#22c55e" strokeWidth="0.05" fill="none" opacity="0.1" />
-            </>
-          )}
-
-          {/* Terrain Map styling grids */}
-          {mapMode === 'terrain' && (
-            <>
-              {/* Topographical concentric contours on left */}
-              <path d="M 5 20 Q 15 15 10 35 Q 8 50 2 55" fill="none" stroke="#cbd5e1" strokeWidth="0.2" strokeDasharray="1 1" />
-              <path d="M -2 15 Q 8 10 3 30 Q 0 45 -5 48" fill="none" stroke="#cbd5e1" strokeWidth="0.2" strokeDasharray="1 1" />
-              <path d="M 15 70 Q 25 75 22 85 T 10 95" fill="none" stroke="#cbd5e1" strokeWidth="0.2" strokeDasharray="1 1" />
-              <path d="M 8 65 Q 18 70 15 80 T 5 90" fill="none" stroke="#cbd5e1" strokeWidth="0.15" strokeDasharray="1 1" />
-            </>
-          )}
-
-          {/* DRAW ROUTE PATHS */}
-          {filteredRoutes.map((route) => {
-            // Build SVG path string
-            const pathStr = route.path.reduce(
-              (acc, pt, i) => (i === 0 ? `M ${pt.x} ${pt.y}` : `${acc} L ${pt.x} ${pt.y}`),
-              ''
-            );
-
-            const isSelected = selectedRoute === route.routeNumber;
-
-            return (
-              <g key={route.routeNumber}>
-                {/* Glowing glow backdrop for route path */}
-                <path
-                  d={pathStr}
-                  fill="none"
-                  stroke={route.color}
-                  strokeWidth={isSelected ? '2.5' : '1.2'}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  opacity={isSelected ? '0.4' : '0.15'}
-                  className="transition-all duration-300"
-                />
-                {/* Core path line */}
-                <path
-                  d={pathStr}
-                  fill="none"
-                  stroke={route.color}
-                  strokeWidth={isSelected ? '1.0' : '0.5'}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  opacity={isSelected ? '1.0' : '0.7'}
-                  className="transition-all duration-300 cursor-pointer"
-                  onClick={() => setSelectedRoute(isSelected ? null : route.routeNumber)}
-                />
-              </g>
-            );
-          })}
-
-          {/* DRAW ROUTE STOP INDICATORS */}
-          {filteredRoutes.map((route) => {
-            const isSelected = selectedRoute === route.routeNumber;
-            return route.path.map((pt, idx) => (
-              <circle
-                key={`${route.routeNumber}-stop-${idx}`}
-                cx={pt.x}
-                cy={pt.y}
-                r={isSelected ? '0.9' : '0.6'}
-                fill="#ffffff"
-                stroke={route.color}
-                strokeWidth="0.3"
-                className="cursor-pointer transition-all hover:scale-150"
-                opacity={selectedRoute && !isSelected ? '0.2' : '1.0'}
-                onClick={() => {
-                  setSelectedRoute(route.routeNumber);
-                  setSelectedBus(null);
-                }}
-              />
-            ));
-          })}
-
-          {/* DRAW LANDMARKS */}
-          {CHENNAI_LANDMARKS.map((landmark, idx) => (
-            <g key={`landmark-${idx}`} opacity={selectedRoute ? '0.2' : '1.0'}>
-              <circle cx={landmark.x} cy={landmark.y} r="0.8" fill="#eab308" />
-              <circle cx={landmark.x} cy={landmark.y} r="2.5" fill="none" stroke="#eab308" strokeWidth="0.05" strokeDasharray="1 1" />
-            </g>
-          ))}
-        </svg>
-
-        {/* FLOATING LABELS & MARKERS ON THE CANVAS */}
-
-        {/* Floating Landmark names */}
-        {CHENNAI_LANDMARKS.map((landmark, idx) => (
-          <div
-            key={`landmark-lbl-${idx}`}
-            style={{ left: `${landmark.x}%`, top: `${landmark.y}%` }}
-            className={`absolute -translate-x-1/2 -translate-y-5 bg-white border border-amber-300 text-[8px] font-extrabold text-amber-700 px-1.5 py-0.5 rounded shadow-sm whitespace-nowrap pointer-events-none transition-opacity ${
-              selectedRoute ? 'opacity-20' : 'opacity-100'
-            }`}
-          >
-            {landmark.name}
-          </div>
-        ))}
-
-        {/* Floating Water label */}
-        <div className="absolute right-6 top-1/2 -translate-y-1/2 -rotate-90 select-none flex items-center gap-1.5 opacity-60 pointer-events-none">
-          <Waves className="w-3 h-3 text-blue-500" />
-          <span className="text-[10px] font-display font-black tracking-widest text-blue-600 uppercase">Bay of Bengal</span>
-        </div>
-
-        {/* RENDER ACTIVE BUSES */}
-        {displayedBuses.map((bus) => {
-          const route = CHENNAI_ROUTES.find(r => r.routeNumber === bus.routeNumber);
-          const color = route ? route.color : '#eab308';
-          const isSelected = selectedBus?.id === bus.id;
-
-          return (
-            <div
-              key={bus.id}
-              style={{ left: `${bus.x}%`, top: `${bus.y}%` }}
-              className="absolute -translate-x-1/2 -translate-y-1/2 z-30 cursor-pointer group transition-all duration-300"
-              onClick={() => {
-                setSelectedBus(bus);
-                setSelectedRoute(bus.routeNumber);
-              }}
-            >
-              {/* Pulsing ring indicator */}
-              <div 
-                className="absolute inset-0 rounded-full scale-150 animate-ping opacity-60"
-                style={{ backgroundColor: color }}
-              />
-              
-              {/* Bus dot marker wrapper */}
-              <div 
-                className={`w-6 h-6 rounded-full flex items-center justify-center shadow-lg transition-transform ${
-                  isSelected ? 'scale-125 border-2 border-white' : 'hover:scale-110'
-                }`}
-                style={{ backgroundColor: color }}
-              >
-                <span className="text-[9px] font-mono font-extrabold text-white leading-none">
-                  {bus.routeNumber}
-                </span>
-              </div>
-
-              {/* Mini directional triangle indicator */}
-              <div 
-                className="absolute -top-1 left-1/2 -translate-x-1/2 w-0 h-0 border-l-[3px] border-l-transparent border-r-[3px] border-r-transparent border-b-[5px] border-b-white"
-                style={{ transform: `rotate(${bus.heading === 'Northbound' ? '0' : '180'}deg)` }}
-              />
-            </div>
-          );
-        })}
+          <Crosshair className="w-5 h-5" />
+        </button>
       </div>
 
-      {/* FOOTER DETAIL CARD: Displays selected Bus info or selected route details */}
-      <div className="px-4 pt-4 pb-24 bg-white border-t border-slate-200 shrink-0" id="live-map-footer-card">
-        {selectedBus ? (
-          <div className="space-y-3">
+      {/* Bottom Info Card (cleared above floating Android navbar) */}
+      <div
+        className="px-4 pt-3.5 pb-28 bg-white border-t border-slate-200 shrink-0 z-10"
+        id="live-map-footer-card"
+      >
+        {selectedBus && selectedBusRoute ? (
+          <div className="space-y-2.5">
             <div className="flex justify-between items-start">
               <div>
-                <span 
+                <span
                   className="text-[10px] font-mono font-extrabold text-white px-2.5 py-0.5 rounded-full"
-                  style={{ backgroundColor: CHENNAI_ROUTES.find(r => r.routeNumber === selectedBus.routeNumber)?.color }}
+                  style={{ backgroundColor: selectedBusRoute.color }}
                 >
                   MTC BUS {selectedBus.routeNumber}
                 </span>
-                <h4 className="text-sm font-black text-slate-800 mt-1.5 flex items-center gap-1.5">
-                  <Navigation className="w-3.5 h-3.5 text-red-500" />
-                  Heading {selectedBus.heading}
+                <h4 className="text-sm font-black text-slate-900 mt-1 flex items-center gap-1.5">
+                  <Navigation className="w-3.5 h-3.5 text-rose-500" />
+                  {selectedBusRoute.source} ↔ {selectedBusRoute.destination}
                 </h4>
               </div>
               <div className="text-right">
-                <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
-                  selectedBus.status === 'On Time' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
-                  selectedBus.status === 'Crowded' ? 'bg-amber-50 text-amber-700 border border-amber-200' :
-                  'bg-rose-50 text-rose-700 border border-rose-200'
-                }`}>
+                <span
+                  className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
+                    selectedBus.status === 'On Time'
+                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                      : selectedBus.status === 'Crowded'
+                        ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                        : 'bg-rose-50 text-rose-700 border border-rose-200'
+                  }`}
+                >
                   {selectedBus.status}
                 </span>
-                <p className="text-xs font-mono font-bold text-slate-500 mt-1">{selectedBus.speed} km/h</p>
+                <p className="text-xs font-mono font-bold text-slate-500 mt-1">
+                  {selectedBus.speed} km/h
+                </p>
               </div>
             </div>
 
-            <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200 grid grid-cols-2 gap-3 text-xs">
+            <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200 flex items-center justify-between text-xs">
               <div>
-                <span className="text-slate-400 text-[10px] font-bold block">Next Stop</span>
-                <span className="text-slate-700 font-bold">{selectedBus.nextStop}</span>
-              </div>
-              <div>
-                <span className="text-slate-400 text-[10px] font-bold block">Operators Route</span>
-                <span className="text-slate-700 font-bold truncate block">
-                  {(() => {
-                    const r = CHENNAI_ROUTES.find(r => r.routeNumber === selectedBus.routeNumber);
-                    return r ? `${r.source} ➔ ${r.destination}` : 'Unknown';
-                  })()}
+                <span className="text-[10px] text-slate-400 font-bold uppercase block">
+                  Approaching Stop
+                </span>
+                <span className="text-slate-800 font-bold">
+                  {
+                    selectedBusRoute.stops[
+                      Math.min(
+                        selectedBusRoute.stops.length - 1,
+                        Math.max(0, selectedBus.segmentIndex + (selectedBus.direction === 1 ? 1 : 0))
+                      )
+                    ].name
+                  }
                 </span>
               </div>
-            </div>
-
-            <div className="flex gap-2">
-              <button 
-                onClick={() => setSelectedBus(null)}
-                className="flex-grow py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-extrabold text-xs active:scale-95 transition-all cursor-pointer"
+              <button
+                type="button"
+                onClick={() => setSelectedBusId(null)}
+                className="text-xs font-bold text-rose-600 hover:underline cursor-pointer"
               >
-                Clear Selection
+                Clear
               </button>
             </div>
           </div>
-        ) : selectedRoute ? (
-          <div>
-            {(() => {
-              const route = CHENNAI_ROUTES.find(r => r.routeNumber === selectedRoute);
-              if (!route) return null;
-              return (
-                <div className="space-y-3">
-                  <div className="flex justify-between items-center">
-                    <div>
-                      <h4 className="text-sm font-black text-slate-800 flex items-center gap-2">
-                        <span className="w-3 h-3 rounded-full" style={{ backgroundColor: route.color }} />
-                        Route {route.routeNumber} Details
-                      </h4>
-                      <p className="text-xs text-slate-500 font-medium mt-0.5">{route.source} ➔ {route.destination}</p>
-                    </div>
-                    <button 
-                      onClick={() => setSelectedRoute(null)}
-                      className="text-xs text-red-500 font-extrabold hover:underline"
-                    >
-                      All Routes
-                    </button>
-                  </div>
-
-                  {/* Route progress dots */}
-                  <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
-                    <span className="text-[9px] text-slate-400 block mb-2 uppercase font-black tracking-wider">Line Sequence & Stops</span>
-                    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1">
-                      {route.stops.map((stop, idx) => (
-                        <React.Fragment key={idx}>
-                          <div className="flex flex-col items-center shrink-0">
-                            <span className="w-2.5 h-2.5 rounded-full border border-slate-300 bg-white flex items-center justify-center shadow-xs">
-                              <span className="w-1 h-1 rounded-full bg-[#ff0055]" />
-                            </span>
-                            <span className="text-[9px] text-slate-600 font-bold mt-1 whitespace-nowrap">{stop}</span>
-                          </div>
-                          {idx < route.stops.length - 1 && (
-                            <div className="h-[1px] w-5 bg-slate-200 shrink-0" />
-                          )}
-                        </React.Fragment>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              );
-            })()}
+        ) : activeRouteObj ? (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <div>
+                <h4 className="text-sm font-black text-slate-900 flex items-center gap-2">
+                  <span
+                    className="w-2.5 h-2.5 rounded-full"
+                    style={{ backgroundColor: activeRouteObj.color }}
+                  />
+                  Route {activeRouteObj.routeNumber}
+                </h4>
+                <p className="text-[11px] text-slate-500 font-medium">
+                  {activeRouteObj.source} → {activeRouteObj.destination}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedRoute(null)}
+                className="text-xs font-bold text-rose-600 hover:underline cursor-pointer"
+              >
+                All Routes
+              </button>
+            </div>
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1">
+              {activeRouteObj.stops.map((s, idx) => (
+                <React.Fragment key={s.name}>
+                  <span className="shrink-0 text-[10px] font-bold text-slate-700 bg-slate-100 px-2 py-1 rounded-full">
+                    {s.name}
+                  </span>
+                  {idx < activeRouteObj.stops.length - 1 && (
+                    <span className="text-slate-300 text-xs shrink-0">→</span>
+                  )}
+                </React.Fragment>
+              ))}
+            </div>
           </div>
         ) : (
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-red-50 flex items-center justify-center text-red-500">
-              <MapPin className="w-5 h-5 animate-bounce" />
+            <div className="w-9 h-9 rounded-full bg-rose-50 flex items-center justify-center text-rose-500 shrink-0">
+              <MapPin className="w-4 h-4" />
             </div>
             <div>
-              <h4 className="text-xs font-black text-slate-800">Interactive Chennai GIS Platform</h4>
-              <p className="text-[10px] text-slate-500 font-medium">Tap route pills or bus indicators to view detailed spatial diagnostics.</p>
+              <h4 className="text-xs font-black text-slate-900">
+                Live Chennai MTC Network
+              </h4>
+              <p className="text-[11px] text-slate-500 font-medium">
+                Pan, zoom, or tap any moving bus badge to inspect route stops and speed.
+              </p>
             </div>
           </div>
         )}
