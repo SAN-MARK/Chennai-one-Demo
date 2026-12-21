@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Search, MapPin, X, Bus, Clock, CheckCircle2 } from 'lucide-react';
+import { Search, MapPin, X, Bus, Clock, LocateFixed, Loader2 } from 'lucide-react';
 import {
   Bus3DIcon,
   Metro3DIcon,
@@ -9,28 +9,24 @@ import {
   PremiumBus3DIcon,
   ChennaiSkylineIllustration,
 } from './TransitIllustrations';
+import {
+  CHENNAI_STOPS_GEO,
+  findNearestStops,
+  formatDistance,
+  getRoutesPassingStop,
+} from '../data/chennaiStopsGeo';
+import { ALL_MTC_ROUTES, PINNED_CORRIDORS, getEtasForRoute } from '../data/mtcRoutes';
+import { LocationStatus, UserGpsCoords } from '../hooks/useUserLocation';
 
 interface HomePageProps {
   onSelectCategory: (category: string) => void;
   onNavigateToTab: (tab: any) => void;
+  userCoords: UserGpsCoords | null;
+  locationStatus: LocationStatus;
+  locationError: string | null;
+  onRequestLocation: () => void;
+  onOpenTracker: (opts: { query?: string; routeNo?: string; stopName?: string }) => void;
 }
-
-const CHENNAI_STOPS = [
-  'Tambaram West Bus Stand',
-  'Sholinganallur P.U. Office',
-  'Velachery Vijayanagar',
-  'Medavakkam Rd Junction',
-  'Guindy Estate',
-  'Broadway Terminal',
-  'Adyar Depot',
-  'T. Nagar Terminus',
-];
-
-const NEARBY_BUSES = [
-  { route: '21G', destination: 'Broadway', eta: '3 min', status: 'Arriving' },
-  { route: '102', destination: 'Kelambakkam', eta: '7 min', status: 'On Time' },
-  { route: '19B', destination: 'Saidapet', eta: '12 min', status: 'On Time' },
-];
 
 const BANNER_SLIDES = [
   {
@@ -58,7 +54,7 @@ const BANNER_SLIDES = [
     id: 'slide-4',
     cleanBlank: false,
     title: 'Live MTC Tracking',
-    subtitle: 'Follow 21G, 102, 19B & 570 corridors in real time.',
+    subtitle: 'Track all 699 Chennai bus routes with your real phone GPS.',
     tag: 'LIVE MAP',
   },
   {
@@ -70,23 +66,98 @@ const BANNER_SLIDES = [
   },
 ];
 
-export default function HomePage({ onSelectCategory, onNavigateToTab }: HomePageProps) {
+export default function HomePage({
+  onSelectCategory,
+  onNavigateToTab,
+  userCoords,
+  locationStatus,
+  locationError,
+  onRequestLocation,
+  onOpenTracker,
+}: HomePageProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeSlide, setActiveSlide] = useState(0);
-  const [locationEnabled, setLocationEnabled] = useState(false);
-  const [selectedStop, setSelectedStop] = useState<string | null>(null);
+  const [manualStop, setManualStop] = useState<string | null>(null);
   const [showStopPicker, setShowStopPicker] = useState(false);
+  const [stopSearch, setStopSearch] = useState('');
+
+  const nearestStops = useMemo(() => {
+    if (userCoords) {
+      return findNearestStops(userCoords.lat, userCoords.lng, 12);
+    }
+    return CHENNAI_STOPS_GEO.slice(0, 12).map((s) => ({
+      ...s,
+      distanceKm: 0,
+      routes: getRoutesPassingStop(s.name, 8),
+    }));
+  }, [userCoords]);
+
+  const activeStopName = manualStop || (userCoords ? nearestStops[0]?.name || null : null);
+  const activeStopObj = activeStopName
+    ? nearestStops.find((s) => s.name === activeStopName) ||
+      CHENNAI_STOPS_GEO.find((s) => s.name === activeStopName)
+    : null;
+  const activeStopDistance =
+    userCoords && activeStopObj && 'distanceKm' in activeStopObj && activeStopObj.distanceKm > 0
+      ? formatDistance(activeStopObj.distanceKm)
+      : null;
+
+  const isTrackingActive = locationStatus === 'active' || Boolean(manualStop);
+
+  // Real approaching buses serving the active stop (from pinned + 699 master routes)
+  const nearbyBuses = useMemo(() => {
+    if (!activeStopName) return [];
+    const routeNos = getRoutesPassingStop(activeStopName, 5);
+    return routeNos.map((routeNo, idx) => {
+      const pinned = PINNED_CORRIDORS.find((c) => c.busNumbers.includes(routeNo));
+      const cat = ALL_MTC_ROUTES.find((r) => r.routeNo === routeNo);
+      const destination = pinned
+        ? pinned.to.toLowerCase() === activeStopName.toLowerCase()
+          ? pinned.from
+          : pinned.to
+        : cat
+          ? cat.destination.toLowerCase() === activeStopName.toLowerCase()
+            ? cat.origin
+            : cat.destination
+          : 'Chennai';
+      const etas = getEtasForRoute(routeNo);
+      return {
+        route: routeNo,
+        destination,
+        eta: etas[0] || `${3 + idx * 3} min`,
+        status: idx === 0 ? 'Arriving' : idx % 3 === 0 ? 'Crowded' : 'On Time',
+      };
+    });
+  }, [activeStopName]);
+
+  const filteredPickerStops = useMemo(() => {
+    const q = stopSearch.trim().toLowerCase();
+    const base = userCoords
+      ? findNearestStops(userCoords.lat, userCoords.lng, CHENNAI_STOPS_GEO.length)
+      : CHENNAI_STOPS_GEO.map((s) => ({ ...s, distanceKm: 0, routes: [] as string[] }));
+    if (!q) return base.slice(0, 24);
+    return base
+      .filter(
+        (s) =>
+          s.name.toLowerCase().includes(q) ||
+          (s.aliases || []).some((a) => a.toLowerCase().includes(q))
+      )
+      .slice(0, 24);
+  }, [stopSearch, userCoords]);
 
   const handleEnableLocation = () => {
-    setLocationEnabled(true);
-    if (!selectedStop) {
-      setSelectedStop('Tambaram West Bus Stand');
-    }
+    setManualStop(null);
+    onRequestLocation();
   };
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onNavigateToTab('live');
+    const q = searchQuery.trim();
+    if (q) {
+      onOpenTracker({ query: q });
+    } else {
+      onNavigateToTab('live');
+    }
   };
 
   return (
@@ -100,9 +171,7 @@ export default function HomePage({ onSelectCategory, onNavigateToTab }: HomePage
           className="absolute inset-0 w-full h-full"
           aria-hidden="true"
         >
-          {/* Base land tint */}
           <rect width="420" height="250" fill="#eef4fa" />
-          {/* Soft cream building footprints */}
           <g fill="#f7f4e8" stroke="#e4e8ee" strokeWidth="1">
             <rect x="28" y="14" width="38" height="28" rx="2" />
             <rect x="74" y="10" width="44" height="32" rx="2" />
@@ -118,7 +187,6 @@ export default function HomePage({ onSelectCategory, onNavigateToTab }: HomePage
             <rect x="276" y="62" width="56" height="32" rx="2" />
             <rect x="348" y="60" width="44" height="38" rx="2" />
           </g>
-          {/* Subtle roads */}
           <g stroke="#ffffff" strokeWidth="6" strokeLinecap="round">
             <path d="M-10 50 L430 44" />
             <path d="M-10 108 L430 98" />
@@ -136,22 +204,33 @@ export default function HomePage({ onSelectCategory, onNavigateToTab }: HomePage
           </g>
         </svg>
 
-        {/* Soft sky-cyan gradient wash matching the screenshot */}
+        {/* Soft sky-cyan gradient wash */}
         <div
           aria-hidden="true"
           className="absolute inset-0 bg-gradient-to-b from-white/10 via-[#b7ecff]/70 to-[#9be3ff]"
         />
 
-        {/* Subtle centered action link inside map area */}
+        {/* Real GPS centered action link inside map area */}
         <div className="relative z-10 flex items-center justify-center h-[160px] pt-8 px-4 text-center">
-          {locationEnabled ? (
+          {locationStatus === 'locating' ? (
+            <div className="inline-flex items-center gap-2 bg-white/90 backdrop-blur-sm px-4 py-1.5 rounded-full text-[13px] font-semibold text-slate-900 shadow-xs">
+              <Loader2 className="w-4 h-4 text-[#1a73e8] animate-spin" />
+              <span>Locating your GPS...</span>
+            </div>
+          ) : isTrackingActive && activeStopName ? (
             <button
               type="button"
-              onClick={() => onNavigateToTab('live')}
-              className="inline-flex items-center gap-1.5 bg-white/85 backdrop-blur-sm px-3.5 py-1.5 rounded-full text-[13px] font-semibold text-slate-900 shadow-xs cursor-pointer"
+              onClick={() => onOpenTracker({ stopName: activeStopName })}
+              className="inline-flex items-center gap-2 bg-white/90 backdrop-blur-sm px-3.5 py-1.5 rounded-full text-[13px] font-semibold text-slate-900 shadow-xs cursor-pointer active:scale-95 transition-transform"
             >
-              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-              <span>Tracking buses near {selectedStop}</span>
+              <span className="relative flex w-2.5 h-2.5">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#1a73e8] opacity-60" />
+                <span className="relative inline-flex rounded-full w-2.5 h-2.5 bg-[#1a73e8]" />
+              </span>
+              <span className="truncate max-w-[230px]">
+                Near {activeStopName}
+                {activeStopDistance ? ` · ${activeStopDistance}` : ''}
+              </span>
             </button>
           ) : (
             <button
@@ -164,15 +243,12 @@ export default function HomePage({ onSelectCategory, onNavigateToTab }: HomePage
           )}
         </div>
 
-        {/* Colorful illustrated skyline & green/teal/yellow trees along the bottom */}
+        {/* Colorful illustrated skyline & trees */}
         <ChennaiSkylineIllustration className="absolute bottom-0 inset-x-0 w-full h-[108px] pointer-events-none z-10" />
       </div>
 
-      {/* FLOATING VIVID GRADIENT SEARCH PILL OVERLAPPING SKYLINE */}
-      <form
-        onSubmit={handleSearchSubmit}
-        className="relative z-20 -mt-[42px] px-5 mb-5"
-      >
+      {/* FLOATING VIVID GRADIENT SEARCH PILL */}
+      <form onSubmit={handleSearchSubmit} className="relative z-20 -mt-[42px] px-5 mb-5">
         <div className="h-[54px] rounded-full bg-gradient-to-r from-[#df16f2] via-[#ff1e42] to-[#ff5a0e] px-5 flex items-center justify-between gap-3 shadow-[0_8px_20px_rgba(255,30,66,0.28)]">
           <input
             type="text"
@@ -194,7 +270,6 @@ export default function HomePage({ onSelectCategory, onNavigateToTab }: HomePage
 
       {/* HORIZONTAL SCROLLABLE 3D TRANSPORT MODE CARDS */}
       <div className="flex gap-2.5 overflow-x-auto no-scrollbar px-5 pb-4 pt-1 shrink-0">
-        {/* 1. Bus */}
         <button
           type="button"
           onClick={() => onSelectCategory('Bus')}
@@ -204,7 +279,6 @@ export default function HomePage({ onSelectCategory, onNavigateToTab }: HomePage
           <span className="text-[12.5px] font-semibold text-slate-900 leading-none">Bus</span>
         </button>
 
-        {/* 2. Metro */}
         <button
           type="button"
           onClick={() => onSelectCategory('Metro')}
@@ -214,7 +288,6 @@ export default function HomePage({ onSelectCategory, onNavigateToTab }: HomePage
           <span className="text-[12.5px] font-semibold text-slate-900 leading-none">Metro</span>
         </button>
 
-        {/* 3. Train */}
         <button
           type="button"
           onClick={() => onSelectCategory('Train')}
@@ -224,7 +297,6 @@ export default function HomePage({ onSelectCategory, onNavigateToTab }: HomePage
           <span className="text-[12.5px] font-semibold text-slate-900 leading-none">Train</span>
         </button>
 
-        {/* 4. Auto */}
         <button
           type="button"
           onClick={() => onSelectCategory('Auto')}
@@ -234,7 +306,6 @@ export default function HomePage({ onSelectCategory, onNavigateToTab }: HomePage
           <span className="text-[12.5px] font-semibold text-slate-900 leading-none">Auto</span>
         </button>
 
-        {/* 5. Premium Bus (peeking on right edge just like screenshot) */}
         <button
           type="button"
           onClick={() => onSelectCategory('Premium')}
@@ -270,8 +341,11 @@ export default function HomePage({ onSelectCategory, onNavigateToTab }: HomePage
           )}
         </button>
 
-        {/* 5 Pagination Dots */}
-        <div className="flex items-center justify-center gap-2 mt-3.5 mb-4" role="tablist" aria-label="Banner slides">
+        <div
+          className="flex items-center justify-center gap-2 mt-3.5 mb-4"
+          role="tablist"
+          aria-label="Banner slides"
+        >
           {BANNER_SLIDES.map((slide, idx) => (
             <button
               key={slide.id}
@@ -290,9 +364,22 @@ export default function HomePage({ onSelectCategory, onNavigateToTab }: HomePage
 
       {/* TRACK YOUR BUSES SECTION */}
       <div className="px-5 pt-1 pb-6 space-y-2.5 shrink-0">
-        <h2 className="text-[19px] font-bold text-[#1f2937] tracking-tight">
-          Track your buses
-        </h2>
+        <div className="flex items-center justify-between">
+          <h2 className="text-[19px] font-bold text-[#1f2937] tracking-tight">
+            Track your buses
+          </h2>
+          {isTrackingActive && (
+            <button
+              type="button"
+              onClick={() =>
+                onOpenTracker(activeStopName ? { stopName: activeStopName } : {})
+              }
+              className="text-[12.5px] font-bold text-[#0066cc] hover:underline cursor-pointer"
+            >
+              Open Live Map
+            </button>
+          )}
+        </div>
 
         <p className="text-[14.5px] font-medium text-[#1f2937]">
           Nearby Stop:{' '}
@@ -301,40 +388,55 @@ export default function HomePage({ onSelectCategory, onNavigateToTab }: HomePage
             onClick={() => setShowStopPicker(true)}
             className="underline underline-offset-2 font-medium text-[#1f2937] hover:text-[#f04832] transition-colors cursor-pointer"
           >
-            {selectedStop || 'Select bus stop'}
+            {activeStopName
+              ? `${activeStopName}${activeStopDistance ? ` (${activeStopDistance})` : ''}`
+              : 'Select bus stop'}
           </button>
         </p>
 
-        {!locationEnabled ? (
+        {locationError && !isTrackingActive && (
+          <p className="text-[12px] text-[#c26a0d] font-medium leading-snug">{locationError}</p>
+        )}
+
+        {!isTrackingActive ? (
           <div className="pt-3 text-center">
             <button
               type="button"
               onClick={handleEnableLocation}
-              className="text-[14.5px] font-medium text-[#1f2937] underline underline-offset-4 decoration-[#1f2937]/75 cursor-pointer hover:text-[#f04832] hover:decoration-[#f04832] transition-colors"
+              className="text-[14.5px] font-medium text-[#1f2937] underline underline-offset-4 decoration-[#1f2937]/75 cursor-pointer hover:text-[#f04832] hover:decoration-[#f04832] transition-colors inline-flex items-center gap-1.5"
             >
-              Enable Location to track nearby buses
+              {locationStatus === 'locating' ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin text-[#1a73e8]" />
+                  <span>Getting your GPS location...</span>
+                </>
+              ) : (
+                <span>Enable Location to track nearby buses</span>
+              )}
             </button>
           </div>
         ) : (
           <div className="pt-2 space-y-2">
-            {NEARBY_BUSES.map((bus) => (
+            {nearbyBuses.map((bus) => (
               <button
                 key={bus.route}
                 type="button"
-                onClick={() => onNavigateToTab('live')}
-                className="w-full bg-white rounded-2xl px-4 py-3 border border-slate-100 shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-center justify-between text-left cursor-pointer hover:bg-slate-50 transition-colors"
+                onClick={() => onOpenTracker({ routeNo: bus.route })}
+                className="w-full bg-white rounded-2xl px-4 py-3 border border-slate-100 shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex items-center justify-between text-left cursor-pointer hover:bg-slate-50 active:scale-[0.99] transition-all"
               >
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-slate-100 flex items-center justify-center text-slate-700">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-slate-100 flex items-center justify-center text-slate-700 shrink-0">
                     <Bus className="w-4 h-4" />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <div className="text-sm font-bold text-slate-900">Route {bus.route}</div>
-                    <div className="text-xs text-slate-500 font-medium">To {bus.destination}</div>
+                    <div className="text-xs text-slate-500 font-medium truncate">
+                      To {bus.destination}
+                    </div>
                   </div>
                 </div>
-                <div className="text-right">
-                  <div className="text-xs font-bold text-emerald-600 flex items-center gap-1 justify-end">
+                <div className="text-right shrink-0 pl-2">
+                  <div className="text-xs font-bold text-emerald-600 flex items-center gap-1 justify-end tabular-nums">
                     <Clock className="w-3 h-3" /> {bus.eta}
                   </div>
                   <div className="text-[10.5px] text-slate-400 font-medium">{bus.status}</div>
@@ -345,7 +447,7 @@ export default function HomePage({ onSelectCategory, onNavigateToTab }: HomePage
         )}
       </div>
 
-      {/* Bus Stop Selector Bottom Sheet */}
+      {/* Bus Stop Selector Bottom Sheet (GPS-sorted when enabled) */}
       <AnimatePresence>
         {showStopPicker && (
           <motion.div
@@ -361,10 +463,10 @@ export default function HomePage({ onSelectCategory, onNavigateToTab }: HomePage
               exit={{ y: '100%' }}
               transition={{ type: 'spring', damping: 28, stiffness: 320 }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full bg-white rounded-t-[28px] p-5 pb-8 max-h-[70%] overflow-y-auto no-scrollbar shadow-2xl"
+              className="w-full bg-white rounded-t-[28px] p-5 pb-8 max-h-[78%] flex flex-col shadow-2xl"
             >
-              <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-4" />
-              <div className="flex items-center justify-between mb-3">
+              <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-3 shrink-0" />
+              <div className="flex items-center justify-between mb-3 shrink-0">
                 <h3 className="text-base font-bold text-slate-900">Select Nearby Bus Stop</h3>
                 <button
                   type="button"
@@ -375,20 +477,52 @@ export default function HomePage({ onSelectCategory, onNavigateToTab }: HomePage
                   <X className="w-4 h-4" />
                 </button>
               </div>
-              <div className="divide-y divide-slate-100">
-                {CHENNAI_STOPS.map((stop) => (
+
+              <button
+                type="button"
+                onClick={() => {
+                  setManualStop(null);
+                  onRequestLocation();
+                  setShowStopPicker(false);
+                }}
+                className="mb-3 min-h-[42px] px-3.5 rounded-xl bg-blue-50 text-[#1a73e8] text-[13px] font-bold flex items-center gap-2 cursor-pointer shrink-0"
+              >
+                <LocateFixed className="w-4 h-4" />
+                <span>Use my live GPS location</span>
+              </button>
+
+              <div className="relative mb-2 shrink-0">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={stopSearch}
+                  onChange={(e) => setStopSearch(e.target.value)}
+                  placeholder="Search Chennai bus stop..."
+                  className="w-full h-[40px] rounded-xl bg-[#f4f5f7] pl-9 pr-3 text-[13px] font-medium text-slate-900 outline-none"
+                />
+              </div>
+
+              <div className="flex-1 overflow-y-auto no-scrollbar divide-y divide-slate-100">
+                {filteredPickerStops.map((stop) => (
                   <button
-                    key={stop}
+                    key={stop.name}
                     type="button"
                     onClick={() => {
-                      setSelectedStop(stop);
-                      setLocationEnabled(true);
+                      setManualStop(stop.name);
                       setShowStopPicker(false);
+                      setStopSearch('');
                     }}
-                    className="w-full py-3.5 flex items-center gap-3 text-left text-sm font-medium text-slate-800 hover:text-[#f04832] transition-colors cursor-pointer"
+                    className="w-full py-3 flex items-center justify-between gap-3 text-left text-sm font-medium text-slate-800 hover:text-[#f04832] transition-colors cursor-pointer"
                   >
-                    <MapPin className="w-4 h-4 text-slate-400 shrink-0" />
-                    <span className="truncate">{stop}</span>
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <MapPin className="w-4 h-4 text-slate-400 shrink-0" />
+                      <span className="truncate">{stop.name}</span>
+                    </span>
+                    {userCoords && stop.distanceKm > 0 && (
+                      <span className="text-[11.5px] font-bold text-[#0066cc] tabular-nums shrink-0">
+                        {formatDistance(stop.distanceKm)}
+                      </span>
+                    )}
                   </button>
                 ))}
               </div>

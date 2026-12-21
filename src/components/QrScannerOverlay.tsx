@@ -14,6 +14,19 @@ import {
 import { GreenBus3DIcon } from './TransitIllustrations';
 import DigitalTicketModal from './DigitalTicketModal';
 import { TicketItem } from './TicketSimulator';
+import ChangeBusSheet from './ChangeBusSheet';
+import {
+  MtcCatalogRoute,
+  PINNED_CORRIDORS,
+  PinnedCorridorOption,
+  ROUTE_CATEGORY_LABELS,
+  ServiceTier,
+  calculateStageFare,
+  getCatalogRouteById,
+  getEtasForRoute,
+  getStopsListForRoute,
+  getTimetableForRoute,
+} from '../data/mtcRoutes';
 
 export interface BookedBusTicketInfo {
   id: string;
@@ -38,80 +51,16 @@ interface QrScannerOverlayProps {
 
 const LETTER_PREFIXES = ['I', 'S', 'J', 'K', 'L'] as const;
 
-type CorridorId =
-  | 'sithalapakkam-medavakkam'
-  | 'medavakkam-west-tambaram'
-  | 'medavakkam-east-tambaram'
-  | 'west-tambaram-mannivakkam';
+type PinnedCorridorId = PinnedCorridorOption['id'];
 
-type ServiceTier = 'Normal' | 'Deluxe';
-
-interface CorridorOption {
-  id: CorridorId;
-  from: string;
-  to: string;
-  defaultReversed: boolean;
-  busNumbers: string[];
-  normalFare: number;
-  deluxeFare?: number;
-  etas: string[];
-  timetable: string[];
-}
-
-const CORRIDORS: CorridorOption[] = [
-  {
-    id: 'sithalapakkam-medavakkam',
-    from: 'Sithalapakkam',
-    to: 'Medavakkam',
-    defaultReversed: true,
-    busNumbers: ['51B'],
-    normalFare: 7,
-    etas: ['6min', '18min', '34min', '52min'],
-    timetable: ['06:10 AM', '06:35 AM', '07:00 AM', '07:30 AM', '08:05 AM', '08:40 AM'],
-  },
-  {
-    id: 'medavakkam-west-tambaram',
-    from: 'Medavakkam',
-    to: 'West Tambaram',
-    defaultReversed: false,
-    busNumbers: ['99A', '99', '99x', '51x', 'A51x'],
-    normalFare: 10,
-    deluxeFare: 21,
-    etas: ['8min', '22min', '37min', '1hr 04min'],
-    timetable: ['06:00 AM', '06:25 AM', '06:50 AM', '07:20 AM', '07:55 AM', '08:30 AM'],
-  },
-  {
-    id: 'medavakkam-east-tambaram',
-    from: 'Medavakkam',
-    to: 'East Tambaram',
-    defaultReversed: false,
-    busNumbers: ['95', '95x', '51A'],
-    normalFare: 9,
-    deluxeFare: 19,
-    etas: ['10min', '26min', '41min', '1hr 10min'],
-    timetable: ['06:15 AM', '06:40 AM', '07:05 AM', '07:35 AM', '08:10 AM', '08:45 AM'],
-  },
-  {
-    id: 'west-tambaram-mannivakkam',
-    from: 'West Tambaram',
-    to: 'Mannivakkam',
-    defaultReversed: false,
-    busNumbers: ['55x', '55v', '583', '579A', '579C'],
-    normalFare: 8,
-    deluxeFare: 17,
-    etas: ['9min', '24min', '39min', '1hr 08min'],
-    timetable: ['06:05 AM', '06:30 AM', '06:55 AM', '07:25 AM', '08:00 AM', '08:35 AM'],
-  },
-];
-
-const INITIAL_REVERSED_MAP: Record<CorridorId, boolean> = {
+const INITIAL_REVERSED_MAP: Record<string, boolean> = {
   'sithalapakkam-medavakkam': true,
   'medavakkam-west-tambaram': false,
   'medavakkam-east-tambaram': false,
   'west-tambaram-mannivakkam': false,
 };
 
-const PREFIX_DEFAULTS: Record<string, { corridorId: CorridorId; busNumber: string }> = {
+const PREFIX_DEFAULTS: Record<string, { corridorId: PinnedCorridorId; busNumber: string }> = {
   I: { corridorId: 'sithalapakkam-medavakkam', busNumber: '51B' },
   S: { corridorId: 'medavakkam-west-tambaram', busNumber: '99' },
   J: { corridorId: 'medavakkam-east-tambaram', busNumber: '95' },
@@ -119,8 +68,8 @@ const PREFIX_DEFAULTS: Record<string, { corridorId: CorridorId; busNumber: strin
   L: { corridorId: 'west-tambaram-mannivakkam', busNumber: '55x' },
 };
 
-const getCorridorById = (id: CorridorId): CorridorOption =>
-  CORRIDORS.find((c) => c.id === id) || CORRIDORS[1];
+const getCorridorById = (id: PinnedCorridorId): PinnedCorridorOption =>
+  PINNED_CORRIDORS.find((c) => c.id === id) || PINNED_CORRIDORS[1];
 
 /** Small blue MTC OTP sticker badge matching the 5-digit entry screenshot */
 const BlueOtpStickerSvg = () => (
@@ -175,14 +124,22 @@ export const QrScannerOverlay: React.FC<QrScannerOverlayProps> = ({
 
   // Ticket Confirmation state scoped to the 4 South Chennai corridors
   const [selectedPrefix, setSelectedPrefix] = useState<string>('S');
-  const [selectedCorridorId, setSelectedCorridorId] = useState<CorridorId>(
+  const [selectedMode, setSelectedMode] = useState<'pinned' | 'catalog'>('pinned');
+  const [selectedCorridorId, setSelectedCorridorId] = useState<PinnedCorridorId>(
     'medavakkam-west-tambaram'
   );
+  const [selectedCatalogId, setSelectedCatalogId] = useState<string | null>(null);
   const [selectedBus, setSelectedBus] = useState<string>('99');
   const [serviceTier, setServiceTier] = useState<ServiceTier>('Normal');
-  const [reversedByCorridor, setReversedByCorridor] = useState<Record<CorridorId, boolean>>(
+  const [selectedStages, setSelectedStages] = useState<number>(3);
+  const [reversedByKey, setReversedByKey] = useState<Record<string, boolean>>(
     INITIAL_REVERSED_MAP
   );
+  const [customFromStop, setCustomFromStop] = useState<string>('');
+  const [customToStop, setCustomToStop] = useState<string>('');
+  const [showStopEditor, setShowStopEditor] = useState<boolean>(false);
+  const [showAllStops, setShowAllStops] = useState<boolean>(false);
+  const [stopPickMode, setStopPickMode] = useState<'from' | 'to'>('from');
   const [passengers, setPassengers] = useState<number>(1);
   const [showChangeBusSheet, setShowChangeBusSheet] = useState<boolean>(false);
   const [showTimetable, setShowTimetable] = useState<boolean>(false);
@@ -195,12 +152,57 @@ export const QrScannerOverlay: React.FC<QrScannerOverlayProps> = ({
   const hasPrefix = codeChars.length >= 1 && LETTER_PREFIXES.includes(codeChars[0] as any);
   const isCodeComplete = codeChars.length === 5;
   const activeCorridor = getCorridorById(selectedCorridorId);
-  const supportsDeluxe = typeof activeCorridor.deluxeFare === 'number';
-  const effectiveTier: ServiceTier = supportsDeluxe ? serviceTier : 'Normal';
-  const isReversed = reversedByCorridor[activeCorridor.id];
-  const boardingStop = isReversed ? activeCorridor.to : activeCorridor.from;
-  const dropStop = isReversed ? activeCorridor.from : activeCorridor.to;
-  const otherBusCount = Math.max(0, activeCorridor.busNumbers.length - 1);
+  const activeCatalogRoute =
+    selectedMode === 'catalog' && selectedCatalogId
+      ? getCatalogRouteById(selectedCatalogId) || null
+      : null;
+
+  const activeRouteKey = activeCatalogRoute ? activeCatalogRoute.id : activeCorridor.id;
+  const isReversed = !!reversedByKey[activeRouteKey];
+
+  const availableTiers: ServiceTier[] = activeCatalogRoute
+    ? activeCatalogRoute.availableTiers
+    : typeof activeCorridor.deluxeFare === 'number'
+      ? ['Normal', 'Deluxe']
+      : ['Normal'];
+
+  const effectiveTier: ServiceTier = availableTiers.includes(serviceTier)
+    ? serviceTier
+    : 'Normal';
+
+  const catalogStops = activeCatalogRoute
+    ? getStopsListForRoute(activeCatalogRoute, isReversed)
+    : [];
+
+  const boardingStop = activeCatalogRoute
+    ? customFromStop && catalogStops.includes(customFromStop)
+      ? customFromStop
+      : isReversed
+        ? activeCatalogRoute.destination
+        : activeCatalogRoute.origin
+    : isReversed
+      ? activeCorridor.to
+      : activeCorridor.from;
+
+  const dropStop = activeCatalogRoute
+    ? customToStop && catalogStops.includes(customToStop)
+      ? customToStop
+      : isReversed
+        ? activeCatalogRoute.origin
+        : activeCatalogRoute.destination
+    : isReversed
+      ? activeCorridor.from
+      : activeCorridor.to;
+
+  const activeEtas = activeCatalogRoute
+    ? getEtasForRoute(activeCatalogRoute.routeNo)
+    : activeCorridor.etas;
+  const activeTimetable = activeCatalogRoute
+    ? getTimetableForRoute(activeCatalogRoute.routeNo)
+    : activeCorridor.timetable;
+  const otherBusCount = activeCatalogRoute
+    ? 0
+    : Math.max(0, activeCorridor.busNumbers.length - 1);
 
   const stopCamera = useCallback(() => {
     if (streamRef.current) {
@@ -217,9 +219,15 @@ export const QrScannerOverlay: React.FC<QrScannerOverlayProps> = ({
       const corridor = getCorridorById(mapping.corridorId);
       setCodeChars(chars);
       setSelectedPrefix(p);
+      setSelectedMode('pinned');
+      setSelectedCatalogId(null);
       setSelectedCorridorId(mapping.corridorId);
       setSelectedBus(mapping.busNumber);
-      setServiceTier((prev) => (corridor.deluxeFare ? prev : 'Normal'));
+      setServiceTier((prev) => (corridor.deluxeFare && prev === 'Deluxe' ? 'Deluxe' : 'Normal'));
+      setCustomFromStop('');
+      setCustomToStop('');
+      setShowStopEditor(false);
+      setShowAllStops(false);
       setPassengers(1);
       setShowChangeBusSheet(false);
       setShowTimetable(false);
@@ -313,25 +321,118 @@ export const QrScannerOverlay: React.FC<QrScannerOverlayProps> = ({
     setCodeChars((prev) => (prev.length >= 5 ? prev : [...prev, digit]));
   };
 
-  const handleToggleReverse = (corridorId: CorridorId) => {
-    setReversedByCorridor((prev) => ({
+  const handleToggleReverse = (routeKey: string) => {
+    setReversedByKey((prev) => ({
       ...prev,
-      [corridorId]: !prev[corridorId],
+      [routeKey]: !prev[routeKey],
     }));
+    if (routeKey === activeRouteKey && activeCatalogRoute) {
+      if (customFromStop || customToStop) {
+        const prevBoard = boardingStop;
+        const prevDrop = dropStop;
+        setCustomFromStop(prevDrop);
+        setCustomToStop(prevBoard);
+      }
+    }
   };
 
-  const handleSelectBusFromSheet = (corridor: CorridorOption, busNumber: string) => {
+  const handlePickStopFromTimeline = (stop: string) => {
+    if (!activeCatalogRoute || catalogStops.length < 2) return;
+
+    if (stopPickMode === 'from') {
+      if (stop === dropStop) {
+        const prevBoard = boardingStop;
+        setCustomFromStop(stop);
+        setCustomToStop(prevBoard);
+        const i = catalogStops.indexOf(stop);
+        const j = catalogStops.indexOf(prevBoard);
+        if (i !== -1 && j !== -1 && i !== j) {
+          setSelectedStages(
+            Math.min(activeCatalogRoute.maxStages, Math.max(1, Math.abs(j - i)))
+          );
+        }
+      } else {
+        setCustomFromStop(stop);
+        const i = catalogStops.indexOf(stop);
+        const j = catalogStops.indexOf(dropStop);
+        if (i !== -1 && j !== -1 && i !== j) {
+          setSelectedStages(
+            Math.min(activeCatalogRoute.maxStages, Math.max(1, Math.abs(j - i)))
+          );
+        }
+      }
+      setStopPickMode('to');
+    } else {
+      if (stop === boardingStop) {
+        const prevDrop = dropStop;
+        setCustomFromStop(prevDrop);
+        setCustomToStop(stop);
+        const i = catalogStops.indexOf(prevDrop);
+        const j = catalogStops.indexOf(stop);
+        if (i !== -1 && j !== -1 && i !== j) {
+          setSelectedStages(
+            Math.min(activeCatalogRoute.maxStages, Math.max(1, Math.abs(j - i)))
+          );
+        }
+      } else {
+        setCustomToStop(stop);
+        const i = catalogStops.indexOf(boardingStop);
+        const j = catalogStops.indexOf(stop);
+        if (i !== -1 && j !== -1 && i !== j) {
+          setSelectedStages(
+            Math.min(activeCatalogRoute.maxStages, Math.max(1, Math.abs(j - i)))
+          );
+        }
+      }
+      setStopPickMode('from');
+    }
+  };
+
+  const handleResetStops = () => {
+    if (!activeCatalogRoute) return;
+    setCustomFromStop('');
+    setCustomToStop('');
+    setSelectedStages(activeCatalogRoute.defaultStages);
+    setStopPickMode('from');
+  };
+
+  const handleSelectPinnedFromSheet = (corridor: PinnedCorridorOption, busNumber: string) => {
+    setSelectedMode('pinned');
+    setSelectedCatalogId(null);
     setSelectedCorridorId(corridor.id);
     setSelectedBus(busNumber);
     if (!corridor.deluxeFare) {
       setServiceTier('Normal');
+    } else if (serviceTier !== 'Normal' && serviceTier !== 'Deluxe') {
+      setServiceTier('Normal');
     }
+    setCustomFromStop('');
+    setCustomToStop('');
+    setShowStopEditor(false);
+    setShowAllStops(false);
     setShowTimetable(false);
     setShowChangeBusSheet(false);
   };
 
-  const unitFare =
-    effectiveTier === 'Deluxe' && activeCorridor.deluxeFare
+  const handleSelectCatalogFromSheet = (route: MtcCatalogRoute) => {
+    setSelectedMode('catalog');
+    setSelectedCatalogId(route.id);
+    setSelectedBus(route.routeNo);
+    setSelectedStages(route.defaultStages);
+    if (!route.availableTiers.includes(serviceTier)) {
+      setServiceTier('Normal');
+    }
+    setCustomFromStop('');
+    setCustomToStop('');
+    setShowStopEditor(false);
+    setShowAllStops(false);
+    setShowTimetable(false);
+    setShowChangeBusSheet(false);
+  };
+
+  const unitFare = activeCatalogRoute
+    ? calculateStageFare(effectiveTier, selectedStages)
+    : effectiveTier === 'Deluxe' && activeCorridor.deluxeFare
       ? activeCorridor.deluxeFare
       : activeCorridor.normalFare;
 
@@ -437,9 +538,17 @@ export const QrScannerOverlay: React.FC<QrScannerOverlayProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <button
                   type="button"
-                  onClick={() => setShowChangeBusSheet(true)}
+                  onClick={() =>
+                    activeCatalogRoute && catalogStops.length > 2
+                      ? setShowStopEditor((prev) => !prev)
+                      : setShowChangeBusSheet(true)
+                  }
                   className="text-left min-w-0 flex-1 space-y-1.5 cursor-pointer"
-                  title="Tap to change bus route"
+                  title={
+                    activeCatalogRoute && catalogStops.length > 2
+                      ? 'Tap to pick boarding or drop stop'
+                      : 'Tap to change bus route'
+                  }
                 >
                   <p className="text-[15.5px] font-semibold text-slate-900 truncate">
                     {boardingStop}
@@ -452,7 +561,7 @@ export const QrScannerOverlay: React.FC<QrScannerOverlayProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => handleToggleReverse(activeCorridor.id)}
+                  onClick={() => handleToggleReverse(activeRouteKey)}
                   aria-label="Reverse route direction"
                   title="Reverse direction"
                   className="w-11 h-11 rounded-full bg-[#f4f5f7] hover:bg-slate-200/80 text-slate-700 flex items-center justify-center shrink-0 active:scale-95 transition-transform cursor-pointer"
@@ -467,12 +576,69 @@ export const QrScannerOverlay: React.FC<QrScannerOverlayProps> = ({
                   </span>
                 </div>
               </div>
+
+              {/* Via-stop picker for catalog routes */}
+              <AnimatePresence>
+                {showStopEditor && activeCatalogRoute && catalogStops.length > 2 && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: 'auto' }}
+                    exit={{ opacity: 0, height: 0 }}
+                    className="overflow-hidden"
+                  >
+                    <div className="mt-3 pt-3 border-t border-slate-100 space-y-2">
+                      <select
+                        value={boardingStop}
+                        onChange={(e) => {
+                          const nextFrom = e.target.value;
+                          setCustomFromStop(nextFrom);
+                          const i = catalogStops.indexOf(nextFrom);
+                          const j = catalogStops.indexOf(dropStop);
+                          if (i !== -1 && j !== -1 && i !== j) {
+                            setSelectedStages(
+                              Math.min(activeCatalogRoute.maxStages, Math.max(1, Math.abs(j - i)))
+                            );
+                          }
+                        }}
+                        className="w-full h-[40px] bg-slate-50 border border-slate-200 rounded-xl px-2.5 text-xs font-semibold text-slate-900 outline-none"
+                      >
+                        {catalogStops.map((s) => (
+                          <option key={`from-${s}`} value={s}>
+                            From: {s}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        value={dropStop}
+                        onChange={(e) => {
+                          const nextTo = e.target.value;
+                          setCustomToStop(nextTo);
+                          const i = catalogStops.indexOf(boardingStop);
+                          const j = catalogStops.indexOf(nextTo);
+                          if (i !== -1 && j !== -1 && i !== j) {
+                            setSelectedStages(
+                              Math.min(activeCatalogRoute.maxStages, Math.max(1, Math.abs(j - i)))
+                            );
+                          }
+                        }}
+                        className="w-full h-[40px] bg-slate-50 border border-slate-200 rounded-xl px-2.5 text-xs font-semibold text-slate-900 outline-none"
+                      >
+                        {catalogStops.map((s) => (
+                          <option key={`to-${s}`} value={s}>
+                            To: {s}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
 
-            {/* Card 2: Route Details, Normal/Deluxe Toggle, Change Bus, 3D Green Bus, ETAs & Time Table */}
+            {/* Card 2: Route Details, Service Tier, Stage Selector, Change Bus, 3D Green Bus, ETAs & Time Table */}
             <div className="relative bg-white rounded-[24px] p-4 shadow-[0_1px_8px_rgba(15,23,42,0.04)] border border-slate-100 overflow-hidden">
               {/* Top Route Header */}
-              <div className="flex items-center justify-between gap-3 mb-2.5">
+              <div className="flex items-center justify-between gap-2 mb-2.5">
                 <div className="flex items-center gap-2 min-w-0">
                   <Bus className="w-5 h-5 text-slate-800 stroke-[2.2] shrink-0" />
                   <span className="text-[22px] font-bold text-slate-900 leading-none tracking-tight whitespace-nowrap">
@@ -480,6 +646,7 @@ export const QrScannerOverlay: React.FC<QrScannerOverlayProps> = ({
                   </span>
                   <span className="text-slate-300" aria-hidden="true">·</span>
                   <span className="text-[13px] font-medium text-[#70757a] tabular-nums whitespace-nowrap">
+                    {activeCatalogRoute ? `${ROUTE_CATEGORY_LABELS[activeCatalogRoute.category]} · ` : ''}
                     {effectiveTier} · ₹{unitFare}
                   </span>
                 </div>
@@ -487,38 +654,65 @@ export const QrScannerOverlay: React.FC<QrScannerOverlayProps> = ({
 
               {/* Left content + peeking 3D Green Bus */}
               <div className="relative pr-24">
-                <p className="text-[13px] font-medium text-[#70757a] leading-snug mb-3">
-                  {otherBusCount > 0
-                    ? `Works on ${otherBusCount} more ${otherBusCount === 1 ? 'bus' : 'buses'} on this route.`
-                    : `Fixed ₹${activeCorridor.normalFare} fare on this route.`}
+                <p className="text-[12.5px] font-medium text-[#70757a] leading-snug line-clamp-3 mb-1.5">
+                  {activeCatalogRoute
+                    ? activeCatalogRoute.via.length > 0
+                      ? `Via ${
+                          isReversed
+                            ? [...activeCatalogRoute.via].reverse().join(' · ')
+                            : activeCatalogRoute.via.join(' · ')
+                        }`
+                      : activeCatalogRoute.viaText
+                    : otherBusCount > 0
+                      ? `Works on ${otherBusCount} more ${otherBusCount === 1 ? 'bus' : 'buses'} on this route.`
+                      : `Fixed ₹${activeCorridor.normalFare} fare on this route.`}
                 </p>
 
-                {/* Normal / Deluxe Segmented Toggle (hidden on 51B which is Normal-only) */}
-                {supportsDeluxe && (
-                  <div
-                    role="group"
-                    aria-label="Service tier"
-                    className="inline-flex items-center gap-1 p-1 bg-[#f4f5f7] rounded-[12px] mb-3"
+                {activeCatalogRoute?.notes && (
+                  <p className="text-[11px] text-slate-500 italic leading-snug mb-2">
+                    {activeCatalogRoute.notes}
+                  </p>
+                )}
+
+                {activeCatalogRoute && catalogStops.length > 2 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllStops((prev) => !prev)}
+                    className="mb-3 text-[12px] font-semibold text-[#0066cc] hover:underline cursor-pointer"
                   >
-                    {(['Normal', 'Deluxe'] as ServiceTier[]).map((tier) => {
-                      const active = effectiveTier === tier;
-                      const fare =
-                        tier === 'Deluxe' ? activeCorridor.deluxeFare : activeCorridor.normalFare;
-                      return (
-                        <button
-                          key={tier}
-                          type="button"
-                          onClick={() => setServiceTier(tier)}
-                          className={`min-h-[36px] px-3 rounded-[9px] text-[12.5px] font-semibold whitespace-nowrap shrink-0 tabular-nums transition-all cursor-pointer ${
-                            active
-                              ? 'bg-slate-900 text-white shadow-xs'
-                              : 'text-slate-600 hover:text-slate-900'
-                          }`}
-                        >
-                          {tier} ₹{fare}
-                        </button>
-                      );
-                    })}
+                    {showAllStops
+                      ? 'Hide stops'
+                      : `View all ${catalogStops.length} stops`}
+                  </button>
+                )}
+
+                {/* Stage stepper for full MTC catalog routes */}
+                {activeCatalogRoute && (
+                  <div className="flex items-center gap-2 mb-3">
+                    <span className="text-[12px] font-medium text-[#70757a]">Stage</span>
+                    <div className="inline-flex items-center bg-[#f4f5f7] rounded-lg overflow-hidden">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedStages((s) => Math.max(1, s - 1))}
+                        aria-label="Decrease stage"
+                        className="w-8 h-8 flex items-center justify-center text-slate-800 font-bold hover:bg-slate-200/80 cursor-pointer"
+                      >
+                        −
+                      </button>
+                      <span className="min-w-[28px] text-center text-[12.5px] font-bold text-slate-900 tabular-nums">
+                        {selectedStages}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSelectedStages((s) => Math.min(activeCatalogRoute.maxStages, s + 1))
+                        }
+                        aria-label="Increase stage"
+                        className="w-8 h-8 flex items-center justify-center text-slate-800 font-bold hover:bg-slate-200/80 cursor-pointer"
+                      >
+                        +
+                      </button>
+                    </div>
                   </div>
                 )}
 
@@ -526,7 +720,7 @@ export const QrScannerOverlay: React.FC<QrScannerOverlayProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowChangeBusSheet(true)}
-                    className="min-h-[44px] bg-[#f4f5f7] hover:bg-slate-200/80 text-slate-900 font-semibold text-[13.5px] px-4 py-2.5 rounded-[14px] inline-flex items-center gap-3 whitespace-nowrap shrink-0 active:scale-95 transition-all cursor-pointer mb-4"
+                    className="min-h-[44px] bg-[#f4f5f7] hover:bg-slate-200/80 text-slate-900 font-semibold text-[13.5px] px-4 py-2.5 rounded-[14px] inline-flex items-center gap-3 whitespace-nowrap shrink-0 active:scale-95 transition-all cursor-pointer mb-3"
                   >
                     <span>Change Bus</span>
                     <ChevronRight className="w-4 h-4 text-slate-500" />
@@ -543,9 +737,41 @@ export const QrScannerOverlay: React.FC<QrScannerOverlayProps> = ({
                 <GreenBus3DIcon className="w-[144px] h-[108px]" />
               </div>
 
+              {/* Full-width Service Tier Segmented Control (Normal / Express / Deluxe / AC / Premium AC) */}
+              {availableTiers.length > 1 && (
+                <div
+                  role="group"
+                  aria-label="Service tier"
+                  className="flex items-center gap-1 p-1 bg-[#f4f5f7] rounded-[12px] mt-3 overflow-x-auto no-scrollbar"
+                >
+                  {availableTiers.map((tier) => {
+                    const active = effectiveTier === tier;
+                    const fare = activeCatalogRoute
+                      ? calculateStageFare(tier, selectedStages)
+                      : tier === 'Deluxe'
+                        ? activeCorridor.deluxeFare
+                        : activeCorridor.normalFare;
+                    return (
+                      <button
+                        key={tier}
+                        type="button"
+                        onClick={() => setServiceTier(tier)}
+                        className={`min-h-[34px] px-2.5 rounded-[9px] text-[11.5px] font-semibold whitespace-nowrap shrink-0 tabular-nums transition-all cursor-pointer ${
+                          active
+                            ? 'bg-slate-900 text-white shadow-xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        {tier} ₹{fare}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
               {/* 4 Arrival ETA times */}
               <div className="flex items-center gap-2 flex-wrap mt-3 text-[12px] font-bold tabular-nums">
-                {activeCorridor.etas.map((eta, idx) => (
+                {activeEtas.map((eta, idx) => (
                   <span
                     key={eta}
                     className={`px-2.5 py-1 rounded-[8px] ${
@@ -559,18 +785,182 @@ export const QrScannerOverlay: React.FC<QrScannerOverlayProps> = ({
                 ))}
               </div>
 
-              {/* Time Table Link */}
-              <button
-                type="button"
-                onClick={() => setShowTimetable((prev) => !prev)}
-                className="mt-4 min-h-[36px] inline-flex items-center text-[13.5px] font-semibold text-[#0066cc] underline underline-offset-2 cursor-pointer"
-              >
-                Time Table
-              </button>
+              {/* Time Table & Full Ordered Stops Links */}
+              <div className="mt-4 flex items-center gap-4">
+                <button
+                  type="button"
+                  onClick={() => setShowTimetable((prev) => !prev)}
+                  className="min-h-[36px] inline-flex items-center text-[13.5px] font-semibold text-[#0066cc] underline underline-offset-2 cursor-pointer"
+                >
+                  Time Table
+                </button>
+                {activeCatalogRoute && catalogStops.length > 2 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowStopEditor((prev) => !prev)}
+                    className="min-h-[36px] inline-flex items-center text-[13px] font-semibold text-slate-600 hover:text-slate-900 cursor-pointer"
+                  >
+                    Pick boarding / drop stop
+                  </button>
+                )}
+              </div>
+
+              {/* Interactive Ordered In-Between Stops Timeline */}
+              {showAllStops && activeCatalogRoute && catalogStops.length > 2 && (() => {
+                const fromIdx = catalogStops.indexOf(boardingStop);
+                const toIdx = catalogStops.indexOf(dropStop);
+                const minIdx = Math.min(fromIdx, toIdx);
+                const maxIdx = Math.max(fromIdx, toIdx);
+                const hasCustomStops = Boolean(customFromStop || customToStop);
+
+                return (
+                  <div className="mt-2 pt-3 border-t border-slate-100 space-y-2.5">
+                    {/* From / To mode selector + Reverse button */}
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setStopPickMode('from')}
+                        className={`flex-1 min-w-0 min-h-[40px] px-2.5 rounded-[12px] text-left flex items-center gap-2 transition-all cursor-pointer border ${
+                          stopPickMode === 'from'
+                            ? 'bg-[#e8f8ef] border-[#0f7b45] text-[#0f7b45]'
+                            : 'bg-[#f4f5f7] border-transparent text-slate-700'
+                        }`}
+                      >
+                        <span className="w-2.5 h-2.5 rounded-full bg-[#0f7b45] shrink-0" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[9.5px] font-bold uppercase tracking-wide opacity-80 leading-none">
+                            From
+                          </span>
+                          <span className="block text-[11.5px] font-semibold text-slate-900 truncate leading-tight mt-0.5">
+                            {boardingStop}
+                          </span>
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleToggleReverse(activeRouteKey)}
+                        aria-label="Reverse From and To stops"
+                        title="Reverse From and To"
+                        className="w-10 h-10 rounded-full bg-slate-900 hover:bg-slate-800 text-white flex items-center justify-center shrink-0 active:scale-95 transition-transform cursor-pointer"
+                      >
+                        <ArrowUpDown className="w-4 h-4 stroke-[2.2]" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setStopPickMode('to')}
+                        className={`flex-1 min-w-0 min-h-[40px] px-2.5 rounded-[12px] text-left flex items-center gap-2 transition-all cursor-pointer border ${
+                          stopPickMode === 'to'
+                            ? 'bg-[#fef2f2] border-[#ea4b51] text-[#ea4b51]'
+                            : 'bg-[#f4f5f7] border-transparent text-slate-700'
+                        }`}
+                      >
+                        <span className="w-2.5 h-2.5 rounded-full bg-[#ea4b51] shrink-0" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[9.5px] font-bold uppercase tracking-wide opacity-80 leading-none">
+                            To
+                          </span>
+                          <span className="block text-[11.5px] font-semibold text-slate-900 truncate leading-tight mt-0.5">
+                            {dropStop}
+                          </span>
+                        </span>
+                      </button>
+                    </div>
+
+                    <div className="flex items-center justify-between px-0.5 text-[11px] text-[#70757a]">
+                      <span>
+                        Tap any stop to set{' '}
+                        <strong className={stopPickMode === 'from' ? 'text-[#0f7b45]' : 'text-[#ea4b51]'}>
+                          {stopPickMode === 'from' ? 'From (Board)' : 'To (Drop)'}
+                        </strong>
+                      </span>
+                      {hasCustomStops && (
+                        <button
+                          type="button"
+                          onClick={handleResetStops}
+                          className="font-semibold text-[#0066cc] hover:underline cursor-pointer"
+                        >
+                          Reset
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Selectable vertical stop list */}
+                    <div className="max-h-[260px] overflow-y-auto no-scrollbar pr-1">
+                      <div className="relative pl-6">
+                        <span
+                          aria-hidden="true"
+                          className="absolute left-[9px] top-3 bottom-3 w-[2px] bg-slate-200 rounded-full"
+                        />
+                        {catalogStops.map((stop, idx) => {
+                          const isFrom = idx === fromIdx;
+                          const isTo = idx === toIdx;
+                          const inRange = fromIdx !== -1 && toIdx !== -1 && idx >= minIdx && idx <= maxIdx;
+                          const isEndpoint = idx === 0 || idx === catalogStops.length - 1;
+                          return (
+                            <button
+                              key={`${stop}-${idx}`}
+                              type="button"
+                              onClick={() => handlePickStopFromTimeline(stop)}
+                              className={`relative w-full min-h-[40px] px-2.5 py-1.5 rounded-[10px] flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
+                                isFrom
+                                  ? 'bg-[#e8f8ef]'
+                                  : isTo
+                                    ? 'bg-[#fef2f2]'
+                                    : inRange
+                                      ? 'hover:bg-slate-100/90'
+                                      : 'hover:bg-slate-50 opacity-85'
+                              }`}
+                            >
+                              <span
+                                aria-hidden="true"
+                                className={`absolute -left-[20px] w-3 h-3 rounded-full border-2 transition-colors ${
+                                  isFrom
+                                    ? 'bg-[#0f7b45] border-[#0f7b45]'
+                                    : isTo
+                                      ? 'bg-[#ea4b51] border-[#ea4b51]'
+                                      : inRange
+                                        ? 'bg-slate-900 border-slate-900'
+                                        : isEndpoint
+                                          ? 'bg-slate-600 border-slate-600'
+                                          : 'bg-white border-slate-400'
+                                }`}
+                              />
+                              <span
+                                className={`text-[12.5px] leading-snug min-w-0 truncate ${
+                                  isFrom || isTo
+                                    ? 'font-bold text-slate-900'
+                                    : inRange
+                                      ? 'font-semibold text-slate-800'
+                                      : 'font-medium text-slate-600'
+                                }`}
+                              >
+                                {stop}
+                              </span>
+                              <span
+                                className={`text-[10.5px] font-bold tabular-nums shrink-0 ${
+                                  isFrom
+                                    ? 'text-[#0f7b45]'
+                                    : isTo
+                                      ? 'text-[#ea4b51]'
+                                      : 'text-slate-400'
+                                }`}
+                              >
+                                {isFrom ? 'From' : isTo ? 'To' : `#${idx + 1}`}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {showTimetable && (
                 <div className="mt-2 pt-3 border-t border-slate-100 grid grid-cols-3 gap-2">
-                  {activeCorridor.timetable.map((t) => (
+                  {activeTimetable.map((t) => (
                     <span
                       key={t}
                       className="text-center text-[11px] font-mono tabular-nums font-bold text-slate-600 bg-slate-50 py-1.5 rounded-lg"
@@ -615,141 +1005,22 @@ export const QrScannerOverlay: React.FC<QrScannerOverlayProps> = ({
           </div>
         </div>
 
-        {/* === CHANGE BUS BOTTOM SHEET (Grouped by the 4 Corridors) === */}
+        {/* === SEARCHABLE CHANGE BUS BOTTOM SHEET + FARE CHART === */}
         <AnimatePresence>
           {showChangeBusSheet && (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.18 }}
-              onClick={() => setShowChangeBusSheet(false)}
-              className="absolute inset-0 z-50 bg-slate-900/45 backdrop-blur-[2px] flex flex-col justify-end"
-            >
-              <motion.div
-                initial={{ y: '100%' }}
-                animate={{ y: 0 }}
-                exit={{ y: '100%' }}
-                transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-                onClick={(e) => e.stopPropagation()}
-                className="bg-white rounded-t-[28px] max-h-[82%] flex flex-col shadow-2xl overflow-hidden"
-              >
-                {/* Grab handle */}
-                <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto mt-2.5 mb-1 shrink-0" />
-
-                {/* Sheet Header */}
-                <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-100 shrink-0">
-                  <h3 className="text-[16px] font-bold text-slate-900">Select Bus Route</h3>
-                  <button
-                    type="button"
-                    onClick={() => setShowChangeBusSheet(false)}
-                    aria-label="Close route picker"
-                    className="w-11 h-11 rounded-full bg-[#f4f5f7] hover:bg-slate-200/80 text-slate-700 flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
-                  >
-                    <X className="w-5 h-5 stroke-[2.2]" />
-                  </button>
-                </div>
-
-                {/* Global Normal / Deluxe Preview Toggle */}
-                <div className="px-4 pt-3 pb-2 shrink-0 flex items-center justify-between gap-3">
-                  <span className="text-[12.5px] font-medium text-[#70757a]">Fare tier</span>
-                  <div
-                    role="group"
-                    aria-label="Preview fare tier"
-                    className="inline-flex items-center gap-1 p-1 bg-[#f4f5f7] rounded-[12px]"
-                  >
-                    {(['Normal', 'Deluxe'] as ServiceTier[]).map((tier) => {
-                      const active = serviceTier === tier;
-                      return (
-                        <button
-                          key={tier}
-                          type="button"
-                          onClick={() => setServiceTier(tier)}
-                          className={`min-h-[38px] px-4 rounded-[9px] text-[13px] font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-                            active
-                              ? 'bg-slate-900 text-white shadow-xs'
-                              : 'text-slate-600 hover:text-slate-900'
-                          }`}
-                        >
-                          {tier}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Corridor Groups */}
-                <div className="flex-1 overflow-y-auto no-scrollbar px-4 pb-6 divide-y divide-slate-100">
-                  {CORRIDORS.map((corridor) => {
-                    const corridorReversed = reversedByCorridor[corridor.id];
-                    const origin = corridorReversed ? corridor.to : corridor.from;
-                    const dest = corridorReversed ? corridor.from : corridor.to;
-                    const hasDeluxe = typeof corridor.deluxeFare === 'number';
-                    const previewFare =
-                      serviceTier === 'Deluxe' && hasDeluxe
-                        ? corridor.deluxeFare!
-                        : corridor.normalFare;
-
-                    return (
-                      <div key={corridor.id} className="py-4 space-y-2.5">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <p className="text-[14.5px] font-semibold text-slate-900 leading-snug">
-                              {origin} → {dest}
-                            </p>
-                            <p className="text-[12px] text-[#70757a] tabular-nums mt-0.5">
-                              {hasDeluxe ? (
-                                <>
-                                  Normal ₹{corridor.normalFare} · Deluxe ₹{corridor.deluxeFare}
-                                </>
-                              ) : (
-                                <>Normal only · ₹{corridor.normalFare}</>
-                              )}
-                            </p>
-                          </div>
-
-                          <div className="flex items-center gap-2 shrink-0">
-                            <span className="text-[16px] font-bold text-slate-900 tabular-nums">
-                              ₹{previewFare}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => handleToggleReverse(corridor.id)}
-                              aria-label={`Reverse ${origin} to ${dest}`}
-                              title="Reverse direction"
-                              className="w-10 h-10 rounded-full bg-[#f4f5f7] hover:bg-slate-200/80 text-slate-700 flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
-                            >
-                              <ArrowUpDown className="w-4 h-4 stroke-[2.2]" />
-                            </button>
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap gap-2">
-                          {corridor.busNumbers.map((busNo) => {
-                            const isSelected =
-                              selectedCorridorId === corridor.id && selectedBus === busNo;
-                            return (
-                              <button
-                                key={busNo}
-                                type="button"
-                                onClick={() => handleSelectBusFromSheet(corridor, busNo)}
-                                className={`min-h-[44px] px-4 rounded-[12px] text-[13.5px] font-bold whitespace-nowrap shrink-0 transition-all active:scale-95 cursor-pointer ${
-                                  isSelected
-                                    ? 'bg-slate-900 text-white shadow-sm'
-                                    : 'bg-[#f4f5f7] text-slate-900 hover:bg-slate-200/80'
-                                }`}
-                              >
-                                {busNo}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </motion.div>
-            </motion.div>
+            <ChangeBusSheet
+              selectedMode={selectedMode}
+              selectedPinnedId={selectedCorridorId}
+              selectedCatalogId={selectedCatalogId}
+              selectedBus={selectedBus}
+              serviceTier={serviceTier}
+              reversedByKey={reversedByKey}
+              onChangeTier={(tier) => setServiceTier(tier)}
+              onToggleReverse={handleToggleReverse}
+              onSelectPinned={handleSelectPinnedFromSheet}
+              onSelectCatalog={handleSelectCatalogFromSheet}
+              onClose={() => setShowChangeBusSheet(false)}
+            />
           )}
         </AnimatePresence>
       </motion.div>

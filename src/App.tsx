@@ -45,6 +45,7 @@ import SplashScreen from './components/SplashScreen';
 import HomePage from './components/HomePage';
 import FloatingNavbar from './components/FloatingNavbar';
 import DigitalTicketModal from './components/DigitalTicketModal';
+import { useUserLocation } from './hooks/useUserLocation';
 
 export default function App() {
   const [showSplash, setShowSplash] = useState<boolean>(true);
@@ -68,6 +69,12 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<TabType>('home');
   const [selectedTicket, setSelectedTicket] = useState<TicketItem | null>(null);
   const [profileOverlayOpen, setProfileOverlayOpen] = useState<boolean>(false);
+  const [trackerIntent, setTrackerIntent] = useState<{
+    query?: string;
+    routeNo?: string;
+    stopName?: string;
+  } | null>(null);
+  const userLocation = useUserLocation();
   const [tickets, setTickets] = useState<TicketItem[]>(() => {
     try {
       const saved = localStorage.getItem('findback_tickets');
@@ -566,6 +573,14 @@ export default function App() {
                             else setActiveTab('ticket');
                           }}
                           onNavigateToTab={(tab) => setActiveTab(tab)}
+                          userCoords={userLocation.coords}
+                          locationStatus={userLocation.status}
+                          locationError={userLocation.errorMessage}
+                          onRequestLocation={userLocation.requestLocation}
+                          onOpenTracker={(opts) => {
+                            setTrackerIntent(opts);
+                            setActiveTab('live');
+                          }}
                         />
                       </motion.div>
                     )}
@@ -625,7 +640,16 @@ export default function App() {
                         animate={{ opacity: 1 }}
                         className="absolute inset-0 pt-7 flex flex-col"
                       >
-                        <LiveMap />
+                        <LiveMap
+                          userCoords={userLocation.coords}
+                          locationStatus={userLocation.status}
+                          locationError={userLocation.errorMessage}
+                          onRequestLocation={userLocation.requestLocation}
+                          initialQuery={trackerIntent?.query}
+                          initialRouteNo={trackerIntent?.routeNo || null}
+                          initialStopName={trackerIntent?.stopName || null}
+                          onConsumeInitial={() => setTrackerIntent(null)}
+                        />
                       </motion.div>
                     )}
 
