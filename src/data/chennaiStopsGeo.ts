@@ -89,15 +89,20 @@ export const CHENNAI_STOPS_GEO: StopCoord[] = [
   { name: 'Pattipulam', lat: 12.6950, lng: 80.2330 },
   { name: 'Mamallapuram', lat: 12.6208, lng: 80.1945, aliases: ['mahabalipuram'] },
 
-  // South Chennai Corridors (User Pinned Area!)
+  // South Chennai Corridors (Verified real-world coordinates)
   { name: 'Pallikaranai', lat: 12.9349, lng: 80.2071, aliases: ['kamatchi hospital', 'kamakoti nagar'] },
+  { name: 'Kovilambakkam', lat: 12.9457, lng: 80.2015, aliases: ['kovilambakkam jn'] },
   { name: 'Kilkattalai', lat: 12.9570, lng: 80.1869, aliases: ['keelkattalai', 'eachangadu'] },
-  { name: 'Medavakkam', lat: 12.9171, lng: 80.1923, aliases: ['medavakkam rd.jn', 'medavakkam rd junction', 'medavakkam koot road'] },
-  { name: 'Sithalapakkam', lat: 12.8887, lng: 80.1912, aliases: ['chithalapakkam', 'sithalapakkam b.s'] },
-  { name: 'Noothanceri', lat: 12.9098, lng: 80.1753, aliases: ['noothancheri'] },
-  { name: 'Vengaivasal', lat: 12.9022, lng: 80.1726 },
-  { name: 'Sembakkam', lat: 12.9221, lng: 80.1610, aliases: ['gowrivakkam', 'santhoshapuram'] },
-  { name: 'Selaiyur', lat: 12.9226, lng: 80.1455, aliases: ['camp road', 'balaji nagar'] },
+  { name: 'Medavakkam', lat: 12.9202, lng: 80.1872, aliases: ['medavakkam rd.jn', 'medavakkam rd junction', 'medavakkam koot road', 'medavakkam junction'] },
+  { name: 'Perumbakkam', lat: 12.9055, lng: 80.1993, aliases: ['perumbakkam housing board', 'global hospital'] },
+  { name: 'Vengaivasal', lat: 12.9031, lng: 80.1890, aliases: ['vengaivasal junction'] },
+  { name: 'Sithalapakkam', lat: 12.8859, lng: 80.1866, aliases: ['chithalapakkam', 'sithalapakkam b.s', 'sithalapakkam main road'] },
+  { name: 'Noothancheri', lat: 12.9160, lng: 80.1600, aliases: ['noothanceri', 'noothenchery'] },
+  { name: 'Gowrivakkam', lat: 12.9213, lng: 80.1568 },
+  { name: 'Santhoshapuram', lat: 12.9199, lng: 80.1456 },
+  { name: 'Madambakkam', lat: 12.9112, lng: 80.1493 },
+  { name: 'Sembakkam', lat: 12.9264, lng: 80.1650 },
+  { name: 'Selaiyur', lat: 12.9225, lng: 80.1401, aliases: ['camp road', 'balaji nagar', 'selaiyur main'] },
   { name: 'East Tambaram', lat: 12.9249, lng: 80.1275, aliases: ['tambaram east', 'tambaram mcc', 'mcc'] },
   { name: 'West Tambaram', lat: 12.9249, lng: 80.1155, aliases: ['tambaram', 'tambaram west', 'tambaram bus stand'] },
   { name: 'Tambaram Sanatorium', lat: 12.9383, lng: 80.1304, aliases: ['mepz', 'sanatorium', 'tambaram sanatorium mepz'] },
@@ -110,9 +115,9 @@ export const CHENNAI_STOPS_GEO: StopCoord[] = [
   { name: 'Thiruneermalai', lat: 12.9641, lng: 80.1149 },
   { name: 'Kovur', lat: 13.0056, lng: 80.1174 },
   { name: 'Vels University', lat: 12.9557, lng: 80.1599 },
-  { name: 'Ottiyambakkam', lat: 12.8748, lng: 80.1973, aliases: ['ottiambakkam'] },
-  { name: 'Arasankazhani', lat: 12.8768, lng: 80.1846 },
-  { name: 'Karanai', lat: 12.8602, lng: 80.1930 },
+  { name: 'Arasankazhani', lat: 12.8764, lng: 80.2081, aliases: ['arasankalani'] },
+  { name: 'Ottiyambakkam', lat: 12.8611, lng: 80.1913, aliases: ['ottiambakkam'] },
+  { name: 'Karanai', lat: 12.8589, lng: 80.2001, aliases: ['karanai main rd'] },
   { name: 'Mannivakkam', lat: 12.8856, lng: 80.0725 },
   { name: 'Mudichur', lat: 12.9125, lng: 80.0706 },
   { name: 'Perungalathur', lat: 12.9052, lng: 80.0956 },
@@ -186,28 +191,34 @@ for (const stop of CHENNAI_STOPS_GEO) {
   }
 }
 
+function tokenizeName(s: string): string {
+  return s
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
 export function getStopCoordinates(stopName: string): StopCoord | null {
   const norm = normalizeName(stopName);
   if (!norm) return null;
   const exact = STOP_LOOKUP.get(norm);
   if (exact) return exact;
 
-  // Substring fallback matching known hubs/stops cleanly
+  // Tight whole-word match only (avoids false matches like "East" or "Nagar")
+  const tokens = ` ${tokenizeName(stopName)} `;
+  let best: { stop: StopCoord; len: number } | null = null;
   for (const stop of CHENNAI_STOPS_GEO) {
-    const sNorm = normalizeName(stop.name);
-    if (sNorm.length >= 5 && (norm.includes(sNorm) || sNorm.includes(norm))) {
-      return stop;
-    }
-    if (stop.aliases) {
-      for (const a of stop.aliases) {
-        const aNorm = normalizeName(a);
-        if (aNorm.length >= 5 && (norm.includes(aNorm) || aNorm.includes(norm))) {
-          return stop;
+    const candidates = [stop.name, ...(stop.aliases || [])];
+    for (const cand of candidates) {
+      const cTok = tokenizeName(cand);
+      if (cTok.length >= 6 && tokens.includes(` ${cTok} `)) {
+        if (!best || cTok.length > best.len) {
+          best = { stop, len: cTok.length };
         }
       }
     }
   }
-  return null;
+  return best ? best.stop : null;
 }
 
 export function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
@@ -243,11 +254,9 @@ export function getRoutesPassingStop(stopName: string, limit = 16): string[] {
   const matched = new Set<string>();
 
   for (const corridor of PINNED_CORRIDORS) {
-    const cFrom = normalizeName(corridor.from);
-    const cTo = normalizeName(corridor.to);
-    const hit = [...needles].some(
-      (n) => n.length >= 4 && (cFrom.includes(n) || n.includes(cFrom) || cTo.includes(n) || n.includes(cTo))
-    );
+    const cFrom = tokenizeName(corridor.from);
+    const cTo = tokenizeName(corridor.to);
+    const hit = [...needles].some((n) => n.length >= 5 && (cFrom === n || cTo === n));
     if (hit) {
       corridor.busNumbers.forEach((b) => matched.add(b));
     }
@@ -258,9 +267,12 @@ export function getRoutesPassingStop(stopName: string, limit = 16): string[] {
     const allStops = [route.origin, ...route.via, route.destination];
     const hit = allStops.some((st) => {
       const sNorm = normalizeName(st);
-      return [...needles].some(
-        (n) => n.length >= 4 && (sNorm === n || sNorm.includes(n) || n.includes(sNorm))
-      );
+      const sTok = ` ${tokenizeName(st)} `;
+      return [...needles].some((n) => {
+        if (n.length < 4) return false;
+        if (sNorm === n) return true;
+        return n.length >= 6 && sTok.includes(` ${n} `);
+      });
     });
     if (hit) {
       matched.add(route.routeNo);

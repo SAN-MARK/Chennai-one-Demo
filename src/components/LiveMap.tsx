@@ -3,22 +3,20 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import {
   ArrowUpDown,
+  ArrowUpRight,
   Bus,
-  Crosshair,
   LocateFixed,
   Loader2,
   MapPin,
-  Navigation,
-  Radio,
   Search,
   X,
 } from 'lucide-react';
-import { MapMode } from '../types';
 import {
   ALL_MTC_ROUTES,
   MtcCatalogRoute,
   PINNED_CORRIDORS,
   ROUTE_CATEGORY_LABELS,
+  getEtasForRoute,
 } from '../data/mtcRoutes';
 import {
   CHENNAI_STOPS_GEO,
@@ -31,6 +29,12 @@ import {
   getStopCoordinates,
   haversineKm,
 } from '../data/chennaiStopsGeo';
+import {
+  RealOsmBusStop,
+  fetchLocalityName,
+  fetchNearbyOsmStops,
+  fetchRoadRouteGeometry,
+} from '../services/osmTransit';
 import { LocationStatus, UserGpsCoords } from '../hooks/useUserLocation';
 
 interface LiveMapProps {
@@ -38,6 +42,7 @@ interface LiveMapProps {
   locationStatus: LocationStatus;
   locationError: string | null;
   onRequestLocation: () => void;
+  onClose?: () => void;
   initialQuery?: string;
   initialRouteNo?: string | null;
   initialStopName?: string | null;
@@ -51,6 +56,7 @@ interface TrackedRoute {
   destination: string;
   color: string;
   stops: PlottedStop[];
+  roadCoords: [number, number][]; // Real road-snapped coords via OSRM
   categoryLabel: string;
   notes?: string;
 }
@@ -59,71 +65,43 @@ interface LiveBusUnit {
   id: string;
   routeKey: string;
   routeNo: string;
-  segmentIndex: number;
-  progress: number;
+  coordIndex: number;
   direction: 1 | -1;
   speed: number;
   status: 'On Time' | 'Crowded' | 'Delayed';
 }
 
-const CHENNAI_CENTER: [number, number] = [12.9716, 80.2015];
+// Default Chennai One South Chennai center (Sithalapakkam) until live GPS locks
+const DEFAULT_AREA_CENTER: [number, number] = [12.8859, 80.1866];
+const RADAR_RADIUS_M = 1400;
+
 const ROUTE_PALETTE = [
-  '#e11d48',
-  '#2563eb',
-  '#059669',
-  '#d97706',
   '#7c3aed',
-  '#0891b2',
+  '#2563eb',
   '#db2777',
+  '#059669',
+  '#e11d48',
+  '#0891b2',
+  '#d97706',
   '#4f46e5',
 ];
 
-const TILE_LAYERS: Record<MapMode, { url: string; attribution: string; maxZoom: number }> = {
-  standard: {
-    url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-    attribution: '&copy; OpenStreetMap',
-    maxZoom: 19,
-  },
-  satellite: {
-    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-    attribution: '&copy; Esri',
-    maxZoom: 18,
-  },
-  terrain: {
-    url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
-    attribution: '&copy; OpenTopoMap',
-    maxZoom: 17,
-  },
-};
-
-const QUICK_ROUTES = ['51B', '99', '95', '579A', '21G', '102', '19B', '570'];
-
-const PINNED_DEFAULT_COLORS: Record<string, string> = {
-  '51B': '#7c3aed',
-  '99': '#e11d48',
-  '95': '#0891b2',
-  '579A': '#db2777',
-};
-
-function getColorForRoute(routeNo: string, idx = 0): string {
-  if (PINNED_DEFAULT_COLORS[routeNo]) return PINNED_DEFAULT_COLORS[routeNo];
-  const hash = routeNo.split('').reduce((acc, c) => acc + c.charCodeAt(0), idx);
+function getColorForRoute(routeNo: string): string {
+  const hash = routeNo.split('').reduce((acc, c) => acc + c.charCodeAt(0), 0);
   return ROUTE_PALETTE[hash % ROUTE_PALETTE.length];
 }
 
 function buildPinnedTrackedRoute(busNo: string): TrackedRoute | null {
   const corridor = PINNED_CORRIDORS.find((c) => c.busNumbers.includes(busNo));
   if (!corridor) return null;
-  const fromCoord = getStopCoordinates(corridor.from);
-  const toCoord = getStopCoordinates(corridor.to);
-  if (!fromCoord || !toCoord) return null;
 
-  // Include authentic intermediate hubs for key South Chennai corridors
   let rawStops: string[] = [corridor.from, corridor.to];
-  if (corridor.id === 'medavakkam-west-tambaram') {
-    rawStops = ['Medavakkam', 'Sembakkam', 'Selaiyur', 'East Tambaram', 'West Tambaram'];
+  if (corridor.id === 'sithalapakkam-medavakkam') {
+    rawStops = ['Sithalapakkam', 'Vengaivasal', 'Perumbakkam', 'Medavakkam'];
+  } else if (corridor.id === 'medavakkam-west-tambaram') {
+    rawStops = ['Medavakkam', 'Sembakkam', 'Gowrivakkam', 'Selaiyur', 'East Tambaram', 'West Tambaram'];
   } else if (corridor.id === 'medavakkam-east-tambaram') {
-    rawStops = ['Medavakkam', 'Sembakkam', 'Selaiyur', 'East Tambaram'];
+    rawStops = ['Medavakkam', 'Sembakkam', 'Gowrivakkam', 'Selaiyur', 'East Tambaram'];
   } else if (corridor.id === 'west-tambaram-mannivakkam') {
     rawStops = ['West Tambaram', 'Mudichur', 'Mannivakkam'];
   }
@@ -135,18 +113,18 @@ function buildPinnedTrackedRoute(busNo: string): TrackedRoute | null {
     })
     .filter((s): s is PlottedStop => s !== null);
 
-  if (corridor.defaultReversed) {
-    stops.reverse();
-  }
+  if (stops.length < 2) return null;
+  if (corridor.defaultReversed) stops.reverse();
 
   return {
     key: `pinned-${busNo}`,
     routeNo: busNo,
-    source: stops[0]?.name || corridor.from,
-    destination: stops[stops.length - 1]?.name || corridor.to,
+    source: stops[0].name,
+    destination: stops[stops.length - 1].name,
     color: getColorForRoute(busNo),
     stops,
-    categoryLabel: 'Pinned Route',
+    roadCoords: stops.map((s) => [s.lat, s.lng]),
+    categoryLabel: 'South Chennai Corridor',
   };
 }
 
@@ -160,61 +138,125 @@ function buildCatalogTrackedRoute(route: MtcCatalogRoute): TrackedRoute | null {
     destination: route.destination,
     color: getColorForRoute(route.routeNo),
     stops,
+    roadCoords: stops.map((s) => [s.lat, s.lng]),
     categoryLabel: ROUTE_CATEGORY_LABELS[route.category],
     notes: route.notes,
   };
 }
 
-function buildDefaultTrackedRoutes(): TrackedRoute[] {
-  const list: TrackedRoute[] = [];
-  const seeded = [
-    { key: 'pinned', no: '51B' },
-    { key: 'pinned', no: '99' },
-    { key: 'pinned', no: '95' },
-    { key: 'catalog', no: '21G' },
-    { key: 'catalog', no: '102' },
-    { key: 'catalog', no: '19B' },
-    { key: 'catalog', no: '570' },
-  ];
+/** Pick the most relevant routes around a given lat/lng (Sithalapakkam/Perumbakkam default gets 51B, 105A, M51V, 99, 95) */
+function buildSeedRoutesNear(lat: number, lng: number): TrackedRoute[] {
+  const nearest = findNearestStops(lat, lng, 3);
+  const routeNos = new Set<string>();
 
-  for (const item of seeded) {
-    if (item.key === 'pinned') {
-      const tr = buildPinnedTrackedRoute(item.no);
-      if (tr) list.push(tr);
-    } else {
-      const cat = ALL_MTC_ROUTES.find((r) => r.routeNo === item.no && r.category === 'regular');
-      if (cat) {
-        const tr = buildCatalogTrackedRoute(cat);
-        if (tr) list.push(tr);
-      }
+  for (const s of nearest) {
+    s.routes.slice(0, 3).forEach((rn) => routeNos.add(rn));
+  }
+
+  // Ensure crisp iconic routes exist if near South Chennai
+  if (haversineKm(lat, lng, 12.8859, 80.1866) < 8) {
+    ['51B', '105A', '99', '95'].forEach((rn) => routeNos.add(rn));
+  } else if (routeNos.size === 0) {
+    ['21G', '102', '19B', '570'].forEach((rn) => routeNos.add(rn));
+  }
+
+  const built: TrackedRoute[] = [];
+  for (const rn of [...routeNos].slice(0, 5)) {
+    let tr = buildPinnedTrackedRoute(rn);
+    if (!tr) {
+      const cat = ALL_MTC_ROUTES.find(
+        (r) => r.routeNo.toLowerCase() === rn.toLowerCase() && r.via.length >= 2
+      );
+      if (cat) tr = buildCatalogTrackedRoute(cat);
+    }
+    if (tr && tr.stops.length >= 2) {
+      built.push(tr);
     }
   }
-  return list;
+  return built;
 }
 
-function spawnBusesForRoutes(routes: TrackedRoute[]): LiveBusUnit[] {
-  const units: LiveBusUnit[] = [];
-  const statuses: LiveBusUnit['status'][] = ['On Time', 'On Time', 'Crowded', 'Delayed'];
-
-  routes.forEach((route, rIdx) => {
-    if (route.stops.length < 2) return;
-    const maxSeg = route.stops.length - 2;
-    const count = route.stops.length >= 5 ? 2 : 1;
-    for (let i = 0; i < count; i++) {
-      const seg = Math.min(maxSeg, Math.floor(((i + 0.3) * (maxSeg + 1)) / count));
-      units.push({
-        id: `${route.key}-bus-${i}`,
-        routeKey: route.key,
-        routeNo: route.routeNo,
-        segmentIndex: seg,
-        progress: (i * 0.43 + rIdx * 0.17) % 0.85,
-        direction: i % 2 === 0 ? 1 : -1,
-        speed: 24 + ((rIdx * 7 + i * 11) % 18),
-        status: statuses[(rIdx + i) % statuses.length],
-      });
+/** Find the index along a route polyline closest to a reference [lat, lng] */
+function closestCoordIndex(coords: [number, number][], lat: number, lng: number): number {
+  let bestIdx = 0;
+  let bestDist = Infinity;
+  for (let i = 0; i < coords.length; i++) {
+    const d = haversineKm(lat, lng, coords[i][0], coords[i][1]);
+    if (d < bestDist) {
+      bestDist = d;
+      bestIdx = i;
     }
+  }
+  return bestIdx;
+}
+
+/** Compute heading angle (degrees, 0 = North, clockwise) between two lat/lng points */
+function computeBearingDeg(a: [number, number], b: [number, number]): number {
+  const dLat = b[0] - a[0];
+  const dLng = (b[1] - a[1]) * Math.cos(((a[0] + b[0]) * Math.PI) / 360);
+  return (Math.atan2(dLng, dLat) * 180) / Math.PI;
+}
+
+/** Exact top-down lavender bus roof SVG + directional blue arrow + floating route label badge (matching screenshot) */
+function createLavenderBusIcon(routeNo: string, headingDeg: number, isSelected: boolean) {
+  const scale = isSelected ? 1.14 : 1;
+  return L.divIcon({
+    className: 'chennai-one-bus-icon',
+    html: `<div style="position:relative;width:86px;height:78px;pointer-events:auto;transform:scale(${scale});transition:transform 0.2s ease;">
+      <!-- Floating white route pill badge above bus -->
+      <div style="
+        position:absolute;left:50%;top:0;transform:translateX(-50%);
+        display:inline-flex;align-items:center;gap:4px;
+        background:#ffffff;color:#111827;
+        padding:3px 7px;border-radius:8px;
+        border:1px solid ${isSelected ? '#1a73e8' : 'rgba(15,23,42,0.12)'};
+        box-shadow:0 3px 10px rgba(15,23,42,0.16);
+        font:700 11.5px/1 system-ui, -apple-system, sans-serif;
+        white-space:nowrap;
+      ">
+        <span style="display:inline-block;width:9px;height:8px;border-radius:2px;background:#334155;position:relative;">
+          <span style="position:absolute;inset:1.5px 1.5px 3px 1.5px;background:#f8fafc;border-radius:1px;"></span>
+        </span>
+        <span>${routeNo}</span>
+      </div>
+      <!-- Rotated top-down lavender bus + blue heading triangle -->
+      <div style="position:absolute;left:50%;top:46px;width:44px;height:52px;transform:translate(-50%,-50%) rotate(${headingDeg.toFixed(1)}deg);">
+        <!-- Blue directional arrow pointing forward (up in SVG space) -->
+        <svg viewBox="0 0 24 14" style="position:absolute;left:50%;top:-1px;width:14px;height:9px;transform:translateX(-50%);filter:drop-shadow(0 1px 2px rgba(26,115,232,0.35));">
+          <path d="M12 1 L22 13 L2 13 Z" fill="#1a73e8" />
+        </svg>
+        <!-- Top-down lavender bus body -->
+        <svg viewBox="0 0 28 48" style="position:absolute;left:50%;top:10px;width:21px;height:36px;transform:translateX(-50%);filter:drop-shadow(0 4px 7px rgba(15,23,42,0.28));">
+          <rect x="2" y="1" width="24" height="46" rx="5" fill="#d9b4e2" stroke="#7e4f8c" stroke-width="1.2" />
+          <rect x="4" y="4" width="20" height="6" rx="2" fill="#2d2638" />
+          <rect x="4.5" y="12" width="19" height="26" rx="2.5" fill="#e7cbed" stroke="#b98ec4" stroke-width="0.9" />
+          <rect x="5" y="41" width="18" height="3.5" rx="1.5" fill="#3a2f47" opacity="0.85" />
+          <line x1="1" y1="10" x2="2.5" y2="10" stroke="#7e4f8c" stroke-width="1.6" stroke-linecap="round" />
+          <line x1="25.5" y1="10" x2="27" y2="10" stroke="#7e4f8c" stroke-width="1.6" stroke-linecap="round" />
+        </svg>
+      </div>
+    </div>`,
+    iconSize: [86, 78],
+    iconAnchor: [43, 46],
   });
-  return units;
+}
+
+/** Iconic blue teardrop pin with white walking person icon (matching screenshot) */
+function createWalkingUserPinIcon() {
+  return L.divIcon({
+    className: 'chennai-one-user-pin',
+    html: `<div style="position:relative;width:44px;height:54px;display:flex;flex-direction:column;align-items:center;">
+      <svg viewBox="0 0 44 50" width="42" height="48" style="filter:drop-shadow(0 4px 8px rgba(26,115,232,0.38));">
+        <path d="M22 2 C11.5 2 3 10.2 3 20.4 C3 33.4 22 47 22 47 C22 47 41 33.4 41 20.4 C41 10.2 32.5 2 22 2 Z" fill="#1769c7" stroke="#ffffff" stroke-width="2" />
+        <!-- Crisp white walking person glyph -->
+        <circle cx="24" cy="11.5" r="2.7" fill="#ffffff" />
+        <path d="M23 15.5 L19.5 18 L18.2 21.5 M23 15.5 L25.5 20 L28.5 21.2 M22.5 16 L21.2 22.8 L17.8 29.8 M21.2 22.8 L25 26.5 L26.2 31.2" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+      <span style="width:7px;height:3.5px;border-radius:999px;background:#1769c7;opacity:0.85;margin-top:-2px;"></span>
+    </div>`,
+    iconSize: [44, 54],
+    iconAnchor: [22, 50],
+  });
 }
 
 export default function LiveMap({
@@ -222,100 +264,256 @@ export default function LiveMap({
   locationStatus,
   locationError,
   onRequestLocation,
+  onClose,
   initialQuery,
   initialRouteNo,
   initialStopName,
   onConsumeInitial,
 }: LiveMapProps) {
-  const [mapMode, setMapMode] = useState<MapMode>('standard');
+  const [showStops, setShowStops] = useState(false); // OFF by default matching screenshot
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
+  const [sheetMode, setSheetMode] = useState<'summary' | 'nearby' | 'route' | 'stop' | 'location'>(
+    'summary'
+  );
+  const [localityName, setLocalityName] = useState<string>('Sithalapakkam');
+  const [osmStops, setOsmStops] = useState<RealOsmBusStop[]>([]);
+  const [loadingStops, setLoadingStops] = useState(false);
+  const [routingBusy, setRoutingBusy] = useState(false);
 
-  const [trackedRoutes, setTrackedRoutes] = useState<TrackedRoute[]>(() => buildDefaultTrackedRoutes());
-  const [buses, setBuses] = useState<LiveBusUnit[]>(() => spawnBusesForRoutes(buildDefaultTrackedRoutes()));
+  const [manualAnchor, setManualAnchor] = useState<StopCoord | null>(null);
+  const activeCenter = useMemo<[number, number]>(() => {
+    if (manualAnchor) return [manualAnchor.lat, manualAnchor.lng];
+    if (userCoords) return [userCoords.lat, userCoords.lng];
+    return DEFAULT_AREA_CENTER;
+  }, [manualAnchor, userCoords]);
+
+  const [trackedRoutes, setTrackedRoutes] = useState<TrackedRoute[]>(() =>
+    buildSeedRoutesNear(DEFAULT_AREA_CENTER[0], DEFAULT_AREA_CENTER[1])
+  );
+  const [buses, setBuses] = useState<LiveBusUnit[]>(() => {
+    const seeded = buildSeedRoutesNear(DEFAULT_AREA_CENTER[0], DEFAULT_AREA_CENTER[1]);
+    return seeded.map((r, idx) => ({
+      id: `${r.key}-bus-0`,
+      routeKey: r.key,
+      routeNo: r.routeNo,
+      coordIndex: Math.min(r.roadCoords.length - 1, idx % Math.max(1, r.roadCoords.length)),
+      direction: idx % 2 === 0 ? 1 : -1,
+      speed: 26 + ((idx * 5) % 14),
+      status: idx === 0 ? 'On Time' : idx === 2 ? 'Crowded' : 'On Time',
+    }));
+  });
+
   const [selectedRouteKey, setSelectedRouteKey] = useState<string | null>(null);
   const [selectedBusId, setSelectedBusId] = useState<string | null>(null);
-  const [selectedStop, setSelectedStop] = useState<StopCoord | null>(null);
+  const [selectedStopInfo, setSelectedStopInfo] = useState<{
+    name: string;
+    lat: number;
+    lng: number;
+    source: 'osm' | 'mtc';
+  } | null>(null);
   const [routeReversed, setRouteReversed] = useState<Record<string, boolean>>({});
-  const [didAutoCenterGps, setDidAutoCenterGps] = useState(false);
+  const [didAutoSnapGps, setDidAutoSnapGps] = useState(false);
 
   const mapDivRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
-  const tileLayerRef = useRef<L.TileLayer | null>(null);
-  const overlayGroupRef = useRef<L.LayerGroup | null>(null);
-  const userLayerRef = useRef<L.LayerGroup | null>(null);
+  const radarLayerRef = useRef<L.LayerGroup | null>(null);
+  const routeLayerRef = useRef<L.LayerGroup | null>(null);
+  const stopsLayerRef = useRef<L.LayerGroup | null>(null);
+  const busLayerRef = useRef<L.LayerGroup | null>(null);
+  const fetchedRoadKeysRef = useRef<Set<string>>(new Set());
 
-  // Initialize Leaflet map once
+  // Initialize crisp full-bleed OpenStreetMap (Tamil + English labels matching Chennai One)
   useEffect(() => {
     if (!mapDivRef.current || mapRef.current) return;
 
-    const initialCenter: [number, number] = userCoords
-      ? [userCoords.lat, userCoords.lng]
-      : CHENNAI_CENTER;
-
     const map = L.map(mapDivRef.current, {
-      center: initialCenter,
-      zoom: userCoords ? 14 : 12,
+      center: activeCenter,
+      zoom: 14,
       zoomControl: false,
-      attributionControl: false,
+      attributionControl: true,
     });
 
-    const initialTile = TILE_LAYERS.standard;
-    tileLayerRef.current = L.tileLayer(initialTile.url, {
-      attribution: initialTile.attribution,
-      maxZoom: initialTile.maxZoom,
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap',
+      maxZoom: 19,
+      className: 'chennai-one-light-tiles',
     }).addTo(map);
 
-    overlayGroupRef.current = L.layerGroup().addTo(map);
-    userLayerRef.current = L.layerGroup().addTo(map);
+    map.attributionControl.setPrefix('');
+    map.attributionControl.setPosition('bottomleft');
+
+    radarLayerRef.current = L.layerGroup().addTo(map);
+    routeLayerRef.current = L.layerGroup().addTo(map);
+    stopsLayerRef.current = L.layerGroup().addTo(map);
+    busLayerRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
 
-    setTimeout(() => map.invalidateSize(), 180);
+    setTimeout(() => map.invalidateSize(), 160);
 
     return () => {
       map.remove();
       mapRef.current = null;
-      tileLayerRef.current = null;
-      overlayGroupRef.current = null;
-      userLayerRef.current = null;
+      radarLayerRef.current = null;
+      routeLayerRef.current = null;
+      stopsLayerRef.current = null;
+      busLayerRef.current = null;
     };
   }, []);
 
-  // Switch tile layer cleanly
+  // Snap to real GPS coordinates once locked + reverse geocode actual locality name
   useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-    if (tileLayerRef.current) {
-      map.removeLayer(tileLayerRef.current);
+    if (!userCoords) return;
+    if (!didAutoSnapGps && mapRef.current && !manualAnchor) {
+      mapRef.current.setView([userCoords.lat, userCoords.lng], 14, { animate: true });
+      setDidAutoSnapGps(true);
     }
-    const cfg = TILE_LAYERS[mapMode];
-    tileLayerRef.current = L.tileLayer(cfg.url, {
-      attribution: cfg.attribution,
-      maxZoom: cfg.maxZoom,
-    }).addTo(map);
-    tileLayerRef.current.bringToBack();
-  }, [mapMode]);
+    fetchLocalityName(userCoords.lat, userCoords.lng).then((name) => {
+      if (name && !manualAnchor) {
+        setLocalityName(name);
+      }
+    });
+  }, [userCoords, didAutoSnapGps, manualAnchor]);
 
-  // Helper to select & plot ANY route (pinned or any of 699 master routes)
-  const focusRouteByNumber = (routeNo: string, catalogRoute?: MtcCatalogRoute) => {
-    const existing = trackedRoutes.find(
-      (r) => (catalogRoute ? r.key === catalogRoute.id : r.routeNo.toLowerCase() === routeNo.toLowerCase())
+  // Keep locality name in sync when user manually picks a Chennai area
+  useEffect(() => {
+    if (manualAnchor) {
+      setLocalityName(manualAnchor.name);
+      const seeded = buildSeedRoutesNear(manualAnchor.lat, manualAnchor.lng);
+      setTrackedRoutes(seeded);
+      setBuses(
+        seeded.map((r, idx) => ({
+          id: `${r.key}-bus-0`,
+          routeKey: r.key,
+          routeNo: r.routeNo,
+          coordIndex: 0,
+          direction: idx % 2 === 0 ? 1 : -1,
+          speed: 26 + ((idx * 5) % 14),
+          status: 'On Time',
+        }))
+      );
+      fetchedRoadKeysRef.current.clear();
+    }
+  }, [manualAnchor]);
+
+  // Upgrade every tracked route polyline to REAL road-following OSRM geometry!
+  useEffect(() => {
+    let cancelled = false;
+
+    trackedRoutes.forEach((route) => {
+      if (fetchedRoadKeysRef.current.has(route.key) || route.stops.length < 2) return;
+      fetchedRoadKeysRef.current.add(route.key);
+
+      if (selectedRouteKey === route.key) setRoutingBusy(true);
+      fetchRoadRouteGeometry(route.key, route.stops)
+        .then((geometry) => {
+          if (cancelled || !geometry || geometry.length < 2) return;
+          const anchorIdx = closestCoordIndex(geometry, activeCenter[0], activeCenter[1]);
+          setTrackedRoutes((prev) =>
+            prev.map((r) => (r.key === route.key ? { ...r, roadCoords: geometry } : r))
+          );
+          setBuses((prev) =>
+            prev.map((b, idx) =>
+              b.routeKey === route.key
+                ? {
+                    ...b,
+                    coordIndex: Math.min(
+                      geometry.length - 1,
+                      Math.max(0, anchorIdx + ((idx % 2 === 0 ? 1 : -1) * 4))
+                    ),
+                  }
+                : b
+            )
+          );
+        })
+        .finally(() => {
+          if (!cancelled && selectedRouteKey === route.key) setRoutingBusy(false);
+        });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [trackedRoutes, activeCenter, selectedRouteKey]);
+
+  // Fetch REAL road-level bus stops from OpenStreetMap Overpass API when Stops toggle is turned ON
+  useEffect(() => {
+    if (!showStops) {
+      setOsmStops([]);
+      return;
+    }
+    let cancelled = false;
+    setLoadingStops(true);
+    fetchNearbyOsmStops(activeCenter[0], activeCenter[1], 2000)
+      .then((stops) => {
+        if (cancelled) return;
+        if (stops.length > 0) {
+          setOsmStops(stops);
+        } else {
+          // Graceful fallback to verified static stops if Overpass is temporarily unreachable
+          const fallback = findNearestStops(activeCenter[0], activeCenter[1], 14).map((s) => ({
+            id: `static-${s.name}`,
+            name: s.name,
+            lat: s.lat,
+            lng: s.lng,
+            source: 'osm' as const,
+          }));
+          setOsmStops(fallback);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingStops(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [showStops, activeCenter]);
+
+  // Smoothly move buses along REAL road-snapped coordinates
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setBuses((prev) =>
+        prev.map((bus) => {
+          const route = trackedRoutes.find((r) => r.key === bus.routeKey);
+          if (!route || route.roadCoords.length < 2) return bus;
+          const maxIdx = route.roadCoords.length - 1;
+          // Move proportionally to polyline density so speed looks natural on both short & long routes
+          const step = Math.max(1, Math.round(route.roadCoords.length / 70));
+          let nextIdx = bus.coordIndex + step * bus.direction;
+          let nextDir = bus.direction;
+          if (nextIdx >= maxIdx) {
+            nextIdx = maxIdx;
+            nextDir = -1;
+          } else if (nextIdx <= 0) {
+            nextIdx = 0;
+            nextDir = 1;
+          }
+          return { ...bus, coordIndex: nextIdx, direction: nextDir };
+        })
+      );
+    }, 1600);
+    return () => clearInterval(timer);
+  }, [trackedRoutes]);
+
+  // Helper: Select & road-route ANY of the 699 MTC routes + 4 pinned corridors
+  const selectAndPlotRoute = (routeNo: string, catalogRoute?: MtcCatalogRoute) => {
+    let target = trackedRoutes.find((r) =>
+      catalogRoute
+        ? r.key === catalogRoute.id
+        : r.routeNo.toLowerCase() === routeNo.toLowerCase()
     );
 
-    let target = existing || null;
     if (!target) {
-      if (catalogRoute) {
-        target = buildCatalogTrackedRoute(catalogRoute);
-      } else {
-        target = buildPinnedTrackedRoute(routeNo);
-        if (!target) {
-          const found = ALL_MTC_ROUTES.find(
-            (r) => r.routeNo.toLowerCase() === routeNo.toLowerCase()
-          );
-          if (found) target = buildCatalogTrackedRoute(found);
-        }
+      target = catalogRoute
+        ? buildCatalogTrackedRoute(catalogRoute) || undefined
+        : buildPinnedTrackedRoute(routeNo) || undefined;
+      if (!target) {
+        const match = ALL_MTC_ROUTES.find(
+          (r) => r.routeNo.toLowerCase() === routeNo.toLowerCase()
+        );
+        if (match) target = buildCatalogTrackedRoute(match) || undefined;
       }
-
       if (target) {
         const added = target;
         setTrackedRoutes((prev) =>
@@ -324,7 +522,18 @@ export default function LiveMap({
         setBuses((prev) =>
           prev.some((b) => b.routeKey === added.key)
             ? prev
-            : [...prev, ...spawnBusesForRoutes([added])]
+            : [
+                ...prev,
+                {
+                  id: `${added.key}-bus-0`,
+                  routeKey: added.key,
+                  routeNo: added.routeNo,
+                  coordIndex: 0,
+                  direction: 1,
+                  speed: 28,
+                  status: 'On Time',
+                },
+              ]
         );
       }
     }
@@ -332,616 +541,390 @@ export default function LiveMap({
     if (target) {
       setSelectedRouteKey(target.key);
       setSelectedBusId(null);
-      setSelectedStop(null);
+      setSelectedStopInfo(null);
       setSearchFocused(false);
+      setSheetMode('route');
       if (mapRef.current && target.stops.length >= 2) {
         const bounds = L.latLngBounds(target.stops.map((s) => [s.lat, s.lng] as [number, number]));
-        mapRef.current.fitBounds(bounds, { padding: [46, 46], maxZoom: 14, animate: true });
-      } else if (mapRef.current && target.stops[0]) {
-        mapRef.current.setView([target.stops[0].lat, target.stops[0].lng], 14, { animate: true });
+        mapRef.current.fitBounds(bounds, { padding: [60, 100], maxZoom: 14, animate: true });
       }
     }
   };
 
-  // Focus a Chennai stop on the map
-  const focusStop = (stop: StopCoord) => {
-    setSelectedStop(stop);
-    setSelectedRouteKey(null);
-    setSelectedBusId(null);
-    setSearchFocused(false);
-    mapRef.current?.setView([stop.lat, stop.lng], 15, { animate: true });
-  };
-
-  // Handle initial handoff from HomePage search / stop / route click
+  // Handle initial handoff from HomePage
   useEffect(() => {
     if (!initialQuery && !initialRouteNo && !initialStopName) return;
-
     if (initialRouteNo) {
-      setSearchQuery(initialRouteNo);
-      focusRouteByNumber(initialRouteNo);
+      selectAndPlotRoute(initialRouteNo);
     } else if (initialStopName) {
       const stop = getStopCoordinates(initialStopName);
       if (stop) {
-        setSearchQuery(stop.name);
-        focusStop(stop);
+        setManualAnchor(stop);
+        setSelectedStopInfo({ ...stop, source: 'mtc' });
+        setSheetMode('stop');
+        mapRef.current?.setView([stop.lat, stop.lng], 15, { animate: true });
       }
     } else if (initialQuery) {
       setSearchQuery(initialQuery);
       setSearchFocused(true);
     }
-
     onConsumeInitial?.();
   }, [initialQuery, initialRouteNo, initialStopName]);
 
-  // Auto-center once when real GPS lock comes in
+  // 1. Render Blue Radar Ring + Iconic Blue Walking Person Pin
   useEffect(() => {
-    if (userCoords && mapRef.current && !didAutoCenterGps && !selectedRouteKey && !selectedStop) {
-      mapRef.current.setView([userCoords.lat, userCoords.lng], 14, { animate: true });
-      setDidAutoCenterGps(true);
-    }
-  }, [userCoords, didAutoCenterGps, selectedRouteKey, selectedStop]);
-
-  // Compute nearest real Chennai stops relative to user GPS (or selected stop / Chennai center)
-  const referenceLatLng = useMemo<[number, number]>(() => {
-    if (userCoords) return [userCoords.lat, userCoords.lng];
-    if (selectedStop) return [selectedStop.lat, selectedStop.lng];
-    return CHENNAI_CENTER;
-  }, [userCoords, selectedStop]);
-
-  const userDistanceFromChennaiKm = useMemo(() => {
-    if (!userCoords) return 0;
-    return haversineKm(userCoords.lat, userCoords.lng, 13.0067, 80.2206);
-  }, [userCoords]);
-
-  const nearestStops = useMemo(
-    () => findNearestStops(referenceLatLng[0], referenceLatLng[1], 6),
-    [referenceLatLng]
-  );
-
-  // Smoothly animate live buses along their route stops
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setBuses((prev) =>
-        prev.map((bus) => {
-          const route = trackedRoutes.find((r) => r.key === bus.routeKey);
-          if (!route || route.stops.length < 2) return bus;
-          const maxSeg = route.stops.length - 2;
-          let nextProgress = bus.progress + 0.06 * bus.direction;
-          let nextSeg = Math.min(maxSeg, Math.max(0, bus.segmentIndex));
-          let nextDir = bus.direction;
-
-          if (nextProgress >= 1) {
-            if (nextSeg < maxSeg) {
-              nextSeg += 1;
-              nextProgress = 0;
-            } else {
-              nextProgress = 1;
-              nextDir = -1;
-            }
-          } else if (nextProgress <= 0) {
-            if (nextSeg > 0) {
-              nextSeg -= 1;
-              nextProgress = 1;
-            } else {
-              nextProgress = 0;
-              nextDir = 1;
-            }
-          }
-
-          return { ...bus, segmentIndex: nextSeg, progress: nextProgress, direction: nextDir };
-        })
-      );
-    }, 1500);
-    return () => clearInterval(timer);
-  }, [trackedRoutes]);
-
-  // Real-time search across all 699 routes, 4 pinned corridors, and 150+ Chennai stops
-  const searchResults = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return { routes: [] as MtcCatalogRoute[], pinned: [] as string[], stops: [] as StopCoord[] };
-
-    const pinnedMatches: string[] = [];
-    for (const c of PINNED_CORRIDORS) {
-      const text = `${c.from} ${c.to} ${c.busNumbers.join(' ')}`.toLowerCase();
-      if (text.includes(q)) {
-        for (const b of c.busNumbers) {
-          if (!pinnedMatches.includes(b)) pinnedMatches.push(b);
-        }
-      }
-    }
-
-    const stopMatches = CHENNAI_STOPS_GEO.filter(
-      (s) =>
-        s.name.toLowerCase().includes(q) ||
-        (s.aliases || []).some((a) => a.toLowerCase().includes(q))
-    ).slice(0, 6);
-
-    const routeMatches = ALL_MTC_ROUTES.filter((r) => {
-      const hay = `${r.routeNo} ${r.origin} ${r.destination} ${r.viaText}`.toLowerCase();
-      return hay.includes(q);
-    }).slice(0, 12);
-
-    return {
-      pinned: pinnedMatches.slice(0, 6),
-      routes: routeMatches,
-      stops: stopMatches,
-    };
-  }, [searchQuery]);
-
-  // Render real user GPS blue dot + accuracy halo
-  useEffect(() => {
-    const layer = userLayerRef.current;
+    const layer = radarLayerRef.current;
     if (!layer) return;
     layer.clearLayers();
 
-    if (userCoords) {
-      if (userCoords.accuracy > 0 && userCoords.accuracy < 2000) {
-        L.circle([userCoords.lat, userCoords.lng], {
-          radius: userCoords.accuracy,
-          color: '#1a73e8',
-          weight: 1,
-          fillColor: '#1a73e8',
-          fillOpacity: 0.12,
-        }).addTo(layer);
-      }
+    // Soft blue translucent radar circle around user GPS / active area
+    L.circle(activeCenter, {
+      radius: RADAR_RADIUS_M,
+      color: '#2563eb',
+      weight: 1,
+      opacity: 0.25,
+      fillColor: '#3b82f6',
+      fillOpacity: 0.12,
+      interactive: false,
+    }).addTo(layer);
 
-      const gpsIcon = L.divIcon({
-        className: 'user-gps-marker',
-        html: `<div style="position:relative;width:24px;height:24px;display:flex;align-items:center;justify-content:center;">
-          <span style="position:absolute;inset:0;border-radius:999px;background:rgba(26,115,232,0.28);animation:ping 1.8s cubic-bezier(0,0,0.2,1) infinite;"></span>
-          <span style="position:relative;width:14px;height:14px;border-radius:999px;background:#1a73e8;border:3px solid #ffffff;box-shadow:0 2px 8px rgba(0,0,0,0.35);"></span>
-        </div>`,
-        iconSize: [24, 24],
-        iconAnchor: [12, 12],
-      });
+    L.marker(activeCenter, {
+      icon: createWalkingUserPinIcon(),
+      zIndexOffset: 900,
+    })
+      .on('click', () => setSheetMode('location'))
+      .addTo(layer);
+  }, [activeCenter]);
 
-      L.marker([userCoords.lat, userCoords.lng], { icon: gpsIcon, zIndexOffset: 1000 })
-        .bindTooltip(`You are here (±${userCoords.accuracy}m)`, { direction: 'top', offset: [0, -10] })
-        .addTo(layer);
-    }
-  }, [userCoords]);
-
-  // Render routes, stop dots, nearby bus stop pins, and moving live buses
+  // 2. Render Selected Route's Real Road-Snapped Polyline & Stop Dots
   useEffect(() => {
-    const group = overlayGroupRef.current;
-    if (!group) return;
-    group.clearLayers();
+    const layer = routeLayerRef.current;
+    if (!layer) return;
+    layer.clearLayers();
 
-    // Nearby Chennai bus stops (subtle blue-ringed pins)
-    if (!selectedRouteKey) {
-      nearestStops.forEach((stop) => {
-        const isPicked = selectedStop?.name === stop.name;
-        const stopIcon = L.divIcon({
-          className: 'nearby-stop-pin',
-          html: `<div style="
-            display:flex;align-items:center;justify-content:center;
-            width:${isPicked ? 28 : 22}px;height:${isPicked ? 28 : 22}px;
-            border-radius:999px;
-            background:${isPicked ? '#ea4b51' : '#ffffff'};
-            border:2.5px solid ${isPicked ? '#ffffff' : '#0066cc'};
-            box-shadow:0 3px 10px rgba(0,0,0,0.24);
-            color:${isPicked ? '#ffffff' : '#0066cc'};
-            font:900 10px/1 system-ui, sans-serif;
-          ">B</div>`,
-          iconSize: [isPicked ? 28 : 22, isPicked ? 28 : 22],
-          iconAnchor: [isPicked ? 14 : 11, isPicked ? 14 : 11],
-        });
+    if (!selectedRouteKey) return;
+    const route = trackedRoutes.find((r) => r.key === selectedRouteKey);
+    if (!route || route.roadCoords.length < 2) return;
 
-        L.marker([stop.lat, stop.lng], { icon: stopIcon, zIndexOffset: isPicked ? 500 : 100 })
-          .bindTooltip(
-            `${stop.name}${userCoords ? ` · ${formatDistance(stop.distanceKm)}` : ''}`,
-            { direction: 'top', offset: [0, -10] }
-          )
-          .on('click', () => focusStop(stop))
-          .addTo(group);
-      });
-    }
+    // Crisp outer white halo + road-hugging polyline
+    L.polyline(route.roadCoords, {
+      color: '#ffffff',
+      weight: 8,
+      opacity: 0.9,
+      lineJoin: 'round',
+      lineCap: 'round',
+    }).addTo(layer);
 
-    // Tracked route polylines & stop dots
-    trackedRoutes.forEach((route) => {
-      if (selectedRouteKey && route.key !== selectedRouteKey) return;
-      const isFocused = selectedRouteKey === route.key;
-      const latLngs: [number, number][] = route.stops.map((s) => [s.lat, s.lng]);
+    L.polyline(route.roadCoords, {
+      color: route.color,
+      weight: 5,
+      opacity: 0.92,
+      lineJoin: 'round',
+      lineCap: 'round',
+    }).addTo(layer);
 
-      L.polyline(latLngs, {
-        color: route.color,
-        weight: isFocused ? 5.5 : 3.5,
-        opacity: isFocused ? 0.92 : 0.45,
-        lineJoin: 'round',
+    route.stops.forEach((s, idx) => {
+      const isEnd = idx === 0 || idx === route.stops.length - 1;
+      L.circleMarker([s.lat, s.lng], {
+        radius: isEnd ? 6.5 : 4.5,
+        fillColor: isEnd ? route.color : '#ffffff',
+        color: isEnd ? '#ffffff' : route.color,
+        weight: 2.5,
+        fillOpacity: 1,
       })
-        .on('click', () => {
-          setSelectedRouteKey(route.key);
-          setSelectedBusId(null);
-          setSelectedStop(null);
-        })
-        .addTo(group);
-
-      route.stops.forEach((stop, sIdx) => {
-        const isEnd = sIdx === 0 || sIdx === route.stops.length - 1;
-        L.circleMarker([stop.lat, stop.lng], {
-          radius: isFocused ? (isEnd ? 6.5 : 4.5) : 3,
-          fillColor: isEnd ? route.color : '#ffffff',
-          color: isEnd ? '#ffffff' : route.color,
-          weight: isFocused ? 2.5 : 1.5,
-          opacity: isFocused ? 1 : 0.55,
-          fillOpacity: 1,
-        })
-          .bindTooltip(
-            `${stop.name}${stop.isExact ? '' : ' (approx.)'}`,
-            { direction: 'top', offset: [0, -6] }
-          )
-          .on('click', () => {
-            setSelectedRouteKey(route.key);
-            setSelectedBusId(null);
-          })
-          .addTo(group);
-      });
+        .bindTooltip(s.name, { direction: 'top', offset: [0, -6] })
+        .addTo(layer);
     });
+  }, [selectedRouteKey, trackedRoutes]);
 
-    // Live moving MTC bus badges
+  // 3. Render Real OSM Bus Stops ONLY when top-left "Stops" toggle is ON
+  useEffect(() => {
+    const layer = stopsLayerRef.current;
+    if (!layer) return;
+    layer.clearLayers();
+    if (!showStops) return;
+
+    osmStops.forEach((stop) => {
+      const isPicked = selectedStopInfo?.name === stop.name;
+      const stopIcon = L.divIcon({
+        className: 'osm-bus-stop-pin',
+        html: `<div style="
+          display:flex;align-items:center;justify-content:center;
+          width:${isPicked ? 24 : 18}px;height:${isPicked ? 24 : 18}px;
+          border-radius:999px;
+          background:${isPicked ? '#ea4b51' : '#ffffff'};
+          border:2px solid ${isPicked ? '#ffffff' : '#1769c7'};
+          box-shadow:0 2px 6px rgba(15,23,42,0.28);
+          color:${isPicked ? '#ffffff' : '#1769c7'};
+          font:800 ${isPicked ? 11 : 9}px/1 system-ui, sans-serif;
+        ">B</div>`,
+        iconSize: [isPicked ? 24 : 18, isPicked ? 24 : 18],
+        iconAnchor: [isPicked ? 12 : 9, isPicked ? 12 : 9],
+      });
+
+      L.marker([stop.lat, stop.lng], { icon: stopIcon, zIndexOffset: isPicked ? 800 : 200 })
+        .bindTooltip(
+          `${stop.name} · ${formatDistance(haversineKm(activeCenter[0], activeCenter[1], stop.lat, stop.lng))}`,
+          { direction: 'top', offset: [0, -8] }
+        )
+        .on('click', () => {
+          setSelectedStopInfo({ name: stop.name, lat: stop.lat, lng: stop.lng, source: 'osm' });
+          setSelectedRouteKey(null);
+          setSelectedBusId(null);
+          setSheetMode('stop');
+        })
+        .addTo(layer);
+    });
+  }, [showStops, osmStops, selectedStopInfo, activeCenter]);
+
+  // 4. Render Top-Down Lavender 3D Buses with Exact Road Heading & Blue Arrow
+  useEffect(() => {
+    const layer = busLayerRef.current;
+    if (!layer) return;
+    layer.clearLayers();
+
     buses.forEach((bus) => {
       if (selectedRouteKey && bus.routeKey !== selectedRouteKey) return;
       const route = trackedRoutes.find((r) => r.key === bus.routeKey);
-      if (!route || route.stops.length < 2) return;
+      if (!route || route.roadCoords.length < 2) return;
 
-      const a = route.stops[bus.segmentIndex];
-      const b = route.stops[bus.segmentIndex + 1];
-      if (!a || !b) return;
+      const idx = Math.min(route.roadCoords.length - 1, Math.max(0, bus.coordIndex));
+      const nextIdx = Math.min(
+        route.roadCoords.length - 1,
+        Math.max(0, idx + bus.direction)
+      );
+      const pos = route.roadCoords[idx];
+      const nextPos = idx === nextIdx ? route.roadCoords[Math.max(0, idx - 1)] : route.roadCoords[nextIdx];
+      const heading = computeBearingDeg(pos, nextPos);
+      const isSelected = selectedBusId === bus.id;
 
-      const lat = a.lat + (b.lat - a.lat) * bus.progress;
-      const lng = a.lng + (b.lng - a.lng) * bus.progress;
-      const isBusSelected = selectedBusId === bus.id;
-
-      const icon = L.divIcon({
-        className: 'custom-mtc-bus-marker',
-        html: `<div style="
-          display:flex;align-items:center;justify-content:center;
-          min-width:36px;height:24px;padding:0 8px;
-          border-radius:999px;background:${route.color};color:#ffffff;
-          font:800 10.5px/1 'DM Mono', monospace;
-          border:2.5px solid #ffffff;
-          box-shadow:0 4px 12px rgba(0,0,0,0.34);
-          transform:scale(${isBusSelected ? 1.18 : 1});
-          transition:transform 0.2s ease;
-        ">${bus.routeNo}</div>`,
-        iconSize: [38, 24],
-        iconAnchor: [19, 12],
-      });
-
-      L.marker([lat, lng], { icon, zIndexOffset: isBusSelected ? 900 : 300 })
+      L.marker(pos, {
+        icon: createLavenderBusIcon(bus.routeNo, heading, isSelected),
+        zIndexOffset: isSelected ? 950 : 600,
+      })
         .on('click', () => {
           setSelectedBusId(bus.id);
           setSelectedRouteKey(bus.routeKey);
-          setSelectedStop(null);
-          mapRef.current?.panTo([lat, lng], { animate: true });
+          setSelectedStopInfo(null);
+          setSheetMode('route');
+          mapRef.current?.panTo(pos, { animate: true });
         })
-        .addTo(group);
+        .addTo(layer);
     });
-  }, [trackedRoutes, buses, selectedRouteKey, selectedBusId, nearestStops, selectedStop, userCoords]);
+  }, [buses, trackedRoutes, selectedRouteKey, selectedBusId]);
 
-  const handleLocateMe = () => {
+  const handleRecenterGps = () => {
+    setManualAnchor(null);
+    setSelectedRouteKey(null);
+    setSelectedBusId(null);
+    setSelectedStopInfo(null);
+    setSheetMode('summary');
     if (userCoords && mapRef.current) {
-      mapRef.current.setView([userCoords.lat, userCoords.lng], 15, { animate: true });
-      setSelectedRouteKey(null);
-      setSelectedBusId(null);
+      mapRef.current.setView([userCoords.lat, userCoords.lng], 14, { animate: true });
     } else {
       onRequestLocation();
     }
   };
 
-  const handleResetOverview = () => {
-    setSelectedRouteKey(null);
-    setSelectedBusId(null);
-    setSelectedStop(null);
-    mapRef.current?.setView(CHENNAI_CENTER, 12, { animate: true });
-  };
+  // Real-time search across all 699 MTC routes + 4 pinned corridors + verified stops
+  const searchResults = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return { pinned: [] as string[], stops: [] as StopCoord[], routes: [] as MtcCatalogRoute[] };
 
-  const selectedBus = buses.find((b) => b.id === selectedBusId) || null;
+    const pinnedSet = new Set<string>();
+    PINNED_CORRIDORS.forEach((c) => {
+      const hay = `${c.from} ${c.to} ${c.busNumbers.join(' ')}`.toLowerCase();
+      if (hay.includes(q)) c.busNumbers.forEach((b) => pinnedSet.add(b));
+    });
+
+    const stops = CHENNAI_STOPS_GEO.filter(
+      (s) =>
+        s.name.toLowerCase().includes(q) ||
+        (s.aliases || []).some((a) => a.toLowerCase().includes(q))
+    ).slice(0, 6);
+
+    const routes = ALL_MTC_ROUTES.filter((r) => {
+      const hay = `${r.routeNo} ${r.origin} ${r.destination} ${r.viaText}`.toLowerCase();
+      return hay.includes(q);
+    }).slice(0, 12);
+
+    return { pinned: [...pinnedSet].slice(0, 6), stops, routes };
+  }, [searchQuery]);
+
   const activeRouteObj = selectedRouteKey
     ? trackedRoutes.find((r) => r.key === selectedRouteKey) || null
     : null;
   const activeRouteRev = activeRouteObj ? !!routeReversed[activeRouteObj.key] : false;
-  const activeRouteDisplayStops = activeRouteObj
+  const activeRouteStops = activeRouteObj
     ? activeRouteRev
       ? [...activeRouteObj.stops].reverse()
       : activeRouteObj.stops
     : [];
+  const selectedBus = buses.find((b) => b.id === selectedBusId) || null;
+  const nearbyBusCount = trackedRoutes.length;
 
-  const showDropdown =
-    searchFocused &&
+  const hasSearchHits =
     searchQuery.trim().length > 0 &&
     (searchResults.pinned.length > 0 ||
-      searchResults.routes.length > 0 ||
-      searchResults.stops.length > 0);
+      searchResults.stops.length > 0 ||
+      searchResults.routes.length > 0);
 
   return (
-    <div className="flex flex-col h-full bg-[#f4f5f7] text-slate-800 font-sans" id="chennai-live-bus-map">
-      {/* Top Chennai One Tracker Header */}
-      <div className="px-3.5 pt-3 pb-2.5 bg-white border-b border-slate-200/80 space-y-2 shrink-0 z-20 relative">
-        <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <h2 className="text-[15px] font-black flex items-center gap-1.5 text-slate-900 leading-tight">
-              <Radio className="w-4 h-4 text-[#ea4b51] animate-pulse shrink-0" />
-              <span className="truncate">Live Bus Tracker</span>
-            </h2>
-            <p className="text-[10.5px] font-medium text-[#70757a] truncate mt-0.5">
-              {locationStatus === 'active' && userCoords
-                ? userDistanceFromChennaiKm > 60
-                  ? `GPS locked (±${userCoords.accuracy}m) · Outside Chennai grid`
-                  : `GPS active (±${userCoords.accuracy}m) · ${nearestStops[0]?.name} (${formatDistance(nearestStops[0]?.distanceKm || 0)})`
-                : locationStatus === 'locating'
-                  ? 'Acquiring mobile / browser GPS...'
-                  : `${ALL_MTC_ROUTES.length + 4} MTC routes · Enable GPS for nearby stops`}
-            </p>
-          </div>
+    <div className="relative w-full h-full overflow-hidden bg-[#eef4fa] font-sans select-none">
+      {/* Inline subtle pastel tile tuning so OSM matches the exact airy Chennai One map look */}
+      <style>{`
+        .chennai-one-light-tiles {
+          filter: saturate(0.88) brightness(1.04) contrast(0.96);
+        }
+        .leaflet-control-attribution {
+          font-size: 9px !important;
+          background: rgba(255,255,255,0.75) !important;
+          padding: 1px 5px !important;
+          border-radius: 6px !important;
+          margin-bottom: 242px !important;
+          margin-left: 6px !important;
+        }
+      `}</style>
 
-          {/* Tile Layer Switcher */}
-          <div className="flex bg-[#f4f5f7] p-0.5 rounded-xl text-[10px] font-bold shrink-0">
-            {(['standard', 'satellite', 'terrain'] as MapMode[]).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => setMapMode(mode)}
-                className={`px-2 py-1 rounded-lg capitalize transition-all cursor-pointer ${
-                  mapMode === mode
-                    ? 'bg-slate-900 text-white shadow-xs'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                {mode}
-              </button>
-            ))}
-          </div>
-        </div>
+      {/* FULL-BLEED INTERACTIVE MAP */}
+      <div ref={mapDivRef} className="absolute inset-0 z-0" />
 
-        {/* Search across ALL 699 MTC routes + Pinned corridors + Stops */}
-        <div className="relative">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            placeholder="Search any bus (51B, 99, 570S) or stop..."
-            value={searchQuery}
-            onFocus={() => setSearchFocused(true)}
-            onBlur={() => setTimeout(() => setSearchFocused(false), 180)}
-            onChange={(e) => {
-              setSearchQuery(e.target.value);
-              setSearchFocused(true);
-            }}
-            className="w-full h-[38px] bg-[#f4f5f7] rounded-[12px] pl-9 pr-8 text-[13px] font-medium text-slate-900 placeholder:text-slate-400 outline-none focus:ring-2 focus:ring-slate-900/15"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => {
-                setSearchQuery('');
-                setSearchFocused(false);
-              }}
-              aria-label="Clear search"
-              className="w-6 h-6 rounded-full hover:bg-slate-200 text-slate-500 flex items-center justify-center absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
-
-          {/* Instant Search Dropdown */}
-          {showDropdown && (
-            <div className="absolute left-0 right-0 top-[44px] bg-white rounded-2xl border border-slate-200 shadow-2xl max-h-[260px] overflow-y-auto no-scrollbar z-50 divide-y divide-slate-100">
-              {searchResults.pinned.map((busNo) => (
-                <button
-                  key={`pin-${busNo}`}
-                  type="button"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => {
-                    setSearchQuery(busNo);
-                    focusRouteByNumber(busNo);
-                  }}
-                  className="w-full px-3.5 py-2.5 flex items-center gap-2.5 text-left hover:bg-slate-50 cursor-pointer"
-                >
-                  <span className="min-w-[54px] px-2 py-1 rounded-lg bg-slate-900 text-white text-[11.5px] font-bold text-center">
-                    {busNo}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[12.5px] font-semibold text-slate-900 truncate">
-                      South Chennai Pinned Route
-                    </span>
-                    <span className="block text-[10.5px] text-[#70757a]">Tap to track live on map</span>
-                  </span>
-                </button>
-              ))}
-
-              {searchResults.stops.map((stop) => (
-                <button
-                  key={`stop-${stop.name}`}
-                  type="button"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => {
-                    setSearchQuery(stop.name);
-                    focusStop(stop);
-                  }}
-                  className="w-full px-3.5 py-2.5 flex items-center gap-2.5 text-left hover:bg-slate-50 cursor-pointer"
-                >
-                  <span className="w-7 h-7 rounded-full bg-blue-50 text-[#0066cc] flex items-center justify-center shrink-0">
-                    <MapPin className="w-3.5 h-3.5" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[12.5px] font-semibold text-slate-900 truncate">
-                      {stop.name}
-                    </span>
-                    <span className="block text-[10.5px] text-[#70757a]">
-                      Bus Stop
-                      {userCoords ? ` · ${formatDistance(haversineKm(userCoords.lat, userCoords.lng, stop.lat, stop.lng))}` : ''}
-                    </span>
-                  </span>
-                </button>
-              ))}
-
-              {searchResults.routes.map((route) => (
-                <button
-                  key={route.id}
-                  type="button"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => {
-                    setSearchQuery(route.routeNo);
-                    focusRouteByNumber(route.routeNo, route);
-                  }}
-                  className="w-full px-3.5 py-2.5 flex items-center gap-2.5 text-left hover:bg-slate-50 cursor-pointer"
-                >
-                  <span className="min-w-[54px] px-2 py-1 rounded-lg bg-[#f4f5f7] text-slate-900 text-[11.5px] font-bold text-center shrink-0">
-                    {route.routeNo}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[12.5px] font-semibold text-slate-900 truncate">
-                      {route.origin} → {route.destination}
-                    </span>
-                    <span className="block text-[10.5px] text-[#70757a] truncate">
-                      {ROUTE_CATEGORY_LABELS[route.category]} · {route.via.length + 2} stops
-                    </span>
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Quick Route Filter Chips */}
-        <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
-          {QUICK_ROUTES.map((routeNo) => {
-            const matched = trackedRoutes.find((r) => r.routeNo === routeNo);
-            const active = matched && selectedRouteKey === matched.key;
-            return (
-              <button
-                key={routeNo}
-                type="button"
-                onClick={() => {
-                  if (active) {
-                    setSelectedRouteKey(null);
-                    setSelectedBusId(null);
-                  } else {
-                    focusRouteByNumber(routeNo);
-                  }
-                }}
-                className={`min-h-[30px] px-2.5 rounded-full text-[11px] font-bold flex items-center gap-1.5 transition-all shrink-0 cursor-pointer ${
-                  active
-                    ? 'bg-slate-900 text-white'
-                    : 'bg-[#f4f5f7] text-slate-700 hover:bg-slate-200/80'
-                }`}
-              >
-                <span
-                  className="w-2 h-2 rounded-full"
-                  style={{ backgroundColor: getColorForRoute(routeNo) }}
-                />
-                {routeNo}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Real Interactive OpenStreetMap Canvas */}
-      <div className="relative flex-grow min-h-[240px] z-0">
-        <div ref={mapDivRef} className="w-full h-full" />
-
-        {/* Right floating GPS & Recenter Controls */}
-        <div className="absolute bottom-4 right-3.5 z-[400] flex flex-col gap-2">
-          <button
-            type="button"
-            onClick={handleLocateMe}
-            aria-label="Center on my GPS location"
-            title="My GPS location"
-            className={`w-11 h-11 rounded-full shadow-lg border flex items-center justify-center active:scale-95 transition-all cursor-pointer ${
-              locationStatus === 'active'
-                ? 'bg-[#1a73e8] border-white text-white'
-                : 'bg-white border-slate-200 text-slate-800 hover:bg-slate-50'
+      {/* TOP-LEFT FLOATING DARK "Stops" TOGGLE PILL (Exact match to screenshot) */}
+      <div className="absolute top-3.5 left-4 z-[450]">
+        <button
+          type="button"
+          onClick={() => setShowStops((prev) => !prev)}
+          aria-pressed={showStops}
+          className="h-[42px] pl-4 pr-2.5 rounded-full bg-[#24282e]/92 backdrop-blur-sm text-white shadow-[0_6px_18px_rgba(15,23,42,0.26)] flex items-center gap-2.5 active:scale-95 transition-transform cursor-pointer"
+        >
+          <span className="text-[14px] font-semibold tracking-tight whitespace-nowrap">
+            {loadingStops ? 'Loading...' : 'Stops'}
+          </span>
+          <span
+            className={`w-[38px] h-[22px] rounded-full p-[2px] transition-colors flex items-center ${
+              showStops ? 'bg-[#1a73e8] justify-end' : 'bg-[#6b7280] justify-start'
             }`}
           >
-            {locationStatus === 'locating' ? (
-              <Loader2 className="w-5 h-5 animate-spin text-[#1a73e8]" />
-            ) : (
-              <LocateFixed className="w-5 h-5" />
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={handleResetOverview}
-            aria-label="Recenter on Chennai"
-            title="Chennai overview"
-            className="w-10 h-10 rounded-full bg-white shadow-lg border border-slate-200 flex items-center justify-center text-slate-700 hover:bg-slate-50 active:scale-95 transition-all cursor-pointer self-center"
-          >
-            <Crosshair className="w-4 h-4" />
-          </button>
-        </div>
+            <span className="w-[18px] h-[18px] rounded-full bg-white shadow-sm" />
+          </span>
+        </button>
       </div>
 
-      {/* Bottom Chennai One Tracker Drawer Card (cleared above floating bottom navbar) */}
-      <div
-        className="px-4 pt-3 pb-28 bg-white border-t border-slate-200 shrink-0 z-10 max-h-[310px] overflow-y-auto no-scrollbar"
-        id="live-map-footer-card"
+      {/* TOP-RIGHT FLOATING WHITE CIRCULAR CLOSE BUTTON (Exact match to screenshot) */}
+      <button
+        type="button"
+        onClick={() => (onClose ? onClose() : setSheetMode('summary'))}
+        aria-label="Close tracker map"
+        className="absolute top-3.5 right-4 z-[450] w-[42px] h-[42px] rounded-full bg-white text-[#111827] shadow-[0_6px_18px_rgba(15,23,42,0.18)] flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
       >
-        {/* 1. Selected Live Bus View */}
-        {selectedBus && activeRouteObj ? (
-          <div className="space-y-2.5">
-            <div className="flex justify-between items-start gap-2">
-              <div className="min-w-0">
-                <span
-                  className="text-[10.5px] font-mono font-extrabold text-white px-2.5 py-0.5 rounded-full"
-                  style={{ backgroundColor: activeRouteObj.color }}
-                >
-                  BUS {selectedBus.routeNo}
-                </span>
-                <h4 className="text-[13.5px] font-bold text-slate-900 mt-1 flex items-center gap-1.5 truncate">
-                  <Navigation className="w-3.5 h-3.5 text-[#ea4b51] shrink-0" />
-                  <span className="truncate">
-                    {activeRouteObj.source} ↔ {activeRouteObj.destination}
-                  </span>
-                </h4>
-              </div>
-              <div className="text-right shrink-0">
-                <span
-                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                    selectedBus.status === 'On Time'
-                      ? 'bg-[#e8f8ef] text-[#0f7b45]'
-                      : selectedBus.status === 'Crowded'
-                        ? 'bg-[#fff5e6] text-[#c26a0d]'
-                        : 'bg-[#fef2f2] text-[#ea4b51]'
-                  }`}
-                >
-                  {selectedBus.status}
-                </span>
-                <p className="text-[11.5px] font-mono font-bold text-slate-600 mt-1 tabular-nums">
-                  {selectedBus.speed} km/h
-                </p>
-              </div>
-            </div>
+        <X className="w-5 h-5 stroke-[2.2]" />
+      </button>
 
-            <div className="bg-[#f4f5f7] px-3 py-2.5 rounded-xl flex items-center justify-between gap-2 text-xs">
-              <div className="min-w-0">
-                <span className="text-[10px] text-[#70757a] font-semibold block">
-                  Approaching stop
-                </span>
-                <span className="text-slate-900 font-bold truncate block">
-                  {
-                    activeRouteObj.stops[
-                      Math.min(
-                        activeRouteObj.stops.length - 1,
-                        Math.max(0, selectedBus.segmentIndex + (selectedBus.direction === 1 ? 1 : 0))
-                      )
-                    ]?.name
-                  }
-                </span>
-              </div>
+      {/* BOTTOM-RIGHT FLOATING GPS RECENTER BUTTON (Exact match to screenshot) */}
+      <button
+        type="button"
+        onClick={handleRecenterGps}
+        aria-label="Center on my GPS location"
+        title="My GPS location"
+        className={`absolute right-4 z-[450] w-[44px] h-[44px] rounded-full shadow-[0_6px_18px_rgba(15,23,42,0.2)] flex items-center justify-center active:scale-95 transition-all cursor-pointer ${
+          locationStatus === 'active'
+            ? 'bg-white text-[#1769c7]'
+            : 'bg-white text-[#1f2937]'
+        }`}
+        style={{ bottom: sheetMode === 'summary' && !searchFocused ? '266px' : '372px' }}
+      >
+        {locationStatus === 'locating' ? (
+          <Loader2 className="w-5 h-5 animate-spin text-[#1769c7]" />
+        ) : (
+          <LocateFixed className="w-5 h-5 stroke-[2.2]" />
+        )}
+      </button>
+
+      {/* === WHITE ROUNDED BOTTOM SHEET (Exact match to screenshot!) === */}
+      <div className="absolute inset-x-0 bottom-0 z-[460] bg-white rounded-t-[28px] shadow-[0_-10px_34px_rgba(15,23,42,0.14)] px-5 pt-2.5 pb-[100px] flex flex-col">
+        {/* Grab Handle */}
+        <button
+          type="button"
+          onClick={() => setSheetMode((m) => (m === 'summary' ? 'nearby' : 'summary'))}
+          aria-label="Toggle nearby buses sheet"
+          className="w-10 h-1 rounded-full bg-slate-200 mx-auto mb-3.5 cursor-pointer shrink-0"
+        />
+
+        {/* Dynamic Sheet Body above the iconic gradient search bar */}
+        {sheetMode === 'summary' && !searchFocused ? (
+          <div className="text-center space-y-1.5 mb-5">
+            <p className="text-[16px] font-medium text-[#111827] leading-snug">
+              You are in{' '}
               <button
                 type="button"
-                onClick={() => setSelectedBusId(null)}
-                className="text-xs font-bold text-[#0066cc] hover:underline cursor-pointer shrink-0"
+                onClick={() => setSheetMode('location')}
+                className="inline-flex items-center gap-0.5 font-semibold text-[#111827] underline underline-offset-4 decoration-[#111827]/75 cursor-pointer hover:text-[#1769c7]"
               >
-                Route Stops
+                <ArrowUpRight className="w-3.5 h-3.5 stroke-[2.3]" />
+                <span>{localityName}.</span>
+              </button>
+            </p>
+            <p className="text-[16px] font-medium text-[#111827] leading-snug flex items-center justify-center gap-1.5">
+              <span>There are</span>
+              <Bus className="w-4 h-4 text-[#111827] shrink-0" />
+              <button
+                type="button"
+                onClick={() => setSheetMode('nearby')}
+                className="inline-flex items-center gap-0.5 font-semibold text-[#111827] underline underline-offset-4 decoration-[#111827]/75 cursor-pointer hover:text-[#1769c7]"
+              >
+                <span>{nearbyBusCount} buses</span>
+                <ArrowUpRight className="w-3.5 h-3.5 stroke-[2.3]" />
+              </button>
+              <span>around you.</span>
+            </p>
+          </div>
+        ) : sheetMode === 'nearby' && !searchFocused ? (
+          <div className="mb-4 max-h-[195px] overflow-y-auto no-scrollbar space-y-2">
+            <div className="flex items-center justify-between">
+              <h4 className="text-[13.5px] font-bold text-slate-900">
+                Buses around {localityName}
+              </h4>
+              <button
+                type="button"
+                onClick={() => setSheetMode('summary')}
+                className="text-[12px] font-semibold text-[#0066cc] cursor-pointer"
+              >
+                Minimize
               </button>
             </div>
+            <div className="divide-y divide-slate-100">
+              {trackedRoutes.map((route) => {
+                const etas = getEtasForRoute(route.routeNo);
+                return (
+                  <button
+                    key={route.key}
+                    type="button"
+                    onClick={() => selectAndPlotRoute(route.routeNo)}
+                    className="w-full py-2.5 flex items-center justify-between gap-2 text-left hover:bg-slate-50 cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="min-w-[56px] py-1 px-2 rounded-lg bg-[#f3e8f6] text-[#5c3069] text-[12px] font-bold text-center">
+                        {route.routeNo}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-[12.5px] font-semibold text-slate-900 truncate">
+                          {route.source} → {route.destination}
+                        </p>
+                        <p className="text-[10.5px] text-[#70757a] truncate">
+                          {route.stops.length} stops · Road route
+                        </p>
+                      </div>
+                    </div>
+                    <span className="text-[11.5px] font-bold text-[#0f7b45] tabular-nums shrink-0">
+                      {etas[0]}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        ) : activeRouteObj ? (
-          /* 2. Selected Route View (with Reverse & Full Ordered Stops) */
-          <div className="space-y-2">
+        ) : sheetMode === 'route' && activeRouteObj && !searchFocused ? (
+          <div className="mb-4 max-h-[205px] overflow-y-auto no-scrollbar space-y-2">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <h4 className="text-[14px] font-bold text-slate-900 flex items-center gap-2">
@@ -949,18 +932,22 @@ export default function LiveMap({
                     className="w-2.5 h-2.5 rounded-full shrink-0"
                     style={{ backgroundColor: activeRouteObj.color }}
                   />
-                  <span>Route {activeRouteObj.routeNo}</span>
-                  <span className="text-[11px] font-medium text-[#70757a]">
-                    {activeRouteObj.categoryLabel}
-                  </span>
+                  <span>Bus {activeRouteObj.routeNo}</span>
+                  {selectedBus && (
+                    <span className="text-[11px] font-mono font-semibold text-[#0f7b45] tabular-nums">
+                      {selectedBus.speed} km/h
+                    </span>
+                  )}
+                  {routingBusy && (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0066cc]" />
+                  )}
                 </h4>
-                <p className="text-[11.5px] text-slate-600 font-medium truncate mt-0.5">
+                <p className="text-[12px] text-[#70757a] truncate mt-0.5">
                   {activeRouteRev
                     ? `${activeRouteObj.destination} → ${activeRouteObj.source}`
                     : `${activeRouteObj.source} → ${activeRouteObj.destination}`}
                 </p>
               </div>
-
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
@@ -971,7 +958,7 @@ export default function LiveMap({
                     }))
                   }
                   aria-label="Reverse route direction"
-                  className="w-8 h-8 rounded-full bg-[#f4f5f7] hover:bg-slate-200 text-slate-700 flex items-center justify-center cursor-pointer"
+                  className="w-8 h-8 rounded-full bg-[#f4f5f7] text-slate-700 flex items-center justify-center cursor-pointer"
                 >
                   <ArrowUpDown className="w-3.5 h-3.5" />
                 </button>
@@ -980,22 +967,16 @@ export default function LiveMap({
                   onClick={() => {
                     setSelectedRouteKey(null);
                     setSelectedBusId(null);
+                    setSheetMode('summary');
                   }}
-                  className="text-[11.5px] font-bold text-[#0066cc] hover:underline px-1 cursor-pointer"
+                  className="text-[12px] font-semibold text-[#0066cc] px-1 cursor-pointer"
                 >
-                  Nearby
+                  Done
                 </button>
               </div>
             </div>
-
-            {activeRouteObj.notes && (
-              <p className="text-[10.5px] text-slate-500 italic leading-snug">
-                {activeRouteObj.notes}
-              </p>
-            )}
-
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
-              {activeRouteDisplayStops.map((s, idx) => (
+              {activeRouteStops.map((s, idx) => (
                 <React.Fragment key={`${s.name}-${idx}`}>
                   <button
                     type="button"
@@ -1004,113 +985,228 @@ export default function LiveMap({
                   >
                     {s.name}
                   </button>
-                  {idx < activeRouteDisplayStops.length - 1 && (
+                  {idx < activeRouteStops.length - 1 && (
                     <span className="text-slate-300 text-xs shrink-0">→</span>
                   )}
                 </React.Fragment>
               ))}
             </div>
           </div>
-        ) : selectedStop ? (
-          /* 3. Selected Bus Stop View with all buses serving that stop */
-          <div className="space-y-2">
+        ) : sheetMode === 'stop' && selectedStopInfo && !searchFocused ? (
+          <div className="mb-4 max-h-[195px] overflow-y-auto no-scrollbar space-y-2">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <h4 className="text-[14px] font-bold text-slate-900 flex items-center gap-1.5 truncate">
                   <MapPin className="w-4 h-4 text-[#ea4b51] shrink-0" />
-                  <span className="truncate">{selectedStop.name}</span>
+                  <span className="truncate">{selectedStopInfo.name}</span>
                 </h4>
-                <p className="text-[11px] text-[#70757a] mt-0.5 tabular-nums">
-                  {userCoords
-                    ? `${formatDistance(haversineKm(userCoords.lat, userCoords.lng, selectedStop.lat, selectedStop.lng))} from your GPS`
-                    : 'Chennai MTC Bus Stop'}
+                <p className="text-[11px] text-[#70757a] tabular-nums mt-0.5">
+                  {formatDistance(
+                    haversineKm(
+                      activeCenter[0],
+                      activeCenter[1],
+                      selectedStopInfo.lat,
+                      selectedStopInfo.lng
+                    )
+                  )}{' '}
+                  away · Verified map stop
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setSelectedStop(null)}
-                className="text-[11.5px] font-bold text-[#0066cc] hover:underline cursor-pointer shrink-0"
+                onClick={() => {
+                  setSelectedStopInfo(null);
+                  setSheetMode('summary');
+                }}
+                className="text-[12px] font-semibold text-[#0066cc] cursor-pointer shrink-0"
               >
-                All Nearby
+                Done
               </button>
             </div>
-
             <div className="flex flex-wrap gap-1.5">
-              {getRoutesPassingStop(selectedStop.name, 12).map((routeNo) => (
+              {getRoutesPassingStop(selectedStopInfo.name, 10).map((rn) => (
                 <button
-                  key={routeNo}
+                  key={rn}
                   type="button"
-                  onClick={() => focusRouteByNumber(routeNo)}
-                  className="min-h-[34px] px-3 rounded-[10px] bg-[#f4f5f7] hover:bg-slate-900 hover:text-white text-slate-900 text-[12px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                  onClick={() => selectAndPlotRoute(rn)}
+                  className="min-h-[32px] px-3 rounded-lg bg-[#f3e8f6] text-[#5c3069] text-[12px] font-bold cursor-pointer"
                 >
-                  <Bus className="w-3.5 h-3.5" />
-                  <span>{routeNo}</span>
+                  {rn}
                 </button>
               ))}
             </div>
           </div>
-        ) : (
-          /* 4. Default View: Enable GPS Banner or Real Nearest Bus Stops List */
-          <div className="space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <h4 className="text-[12.5px] font-bold text-slate-900">
+        ) : sheetMode === 'location' && !searchFocused ? (
+          <div className="mb-4 max-h-[195px] overflow-y-auto no-scrollbar space-y-2">
+            <div className="flex items-center justify-between">
+              <h4 className="text-[13.5px] font-bold text-slate-900">Your Location</h4>
+              <button
+                type="button"
+                onClick={() => setSheetMode('summary')}
+                className="text-[12px] font-semibold text-[#0066cc] cursor-pointer"
+              >
+                Done
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={handleRecenterGps}
+              className="w-full min-h-[38px] px-3 rounded-xl bg-blue-50 text-[#1769c7] text-[12.5px] font-bold flex items-center gap-2 cursor-pointer"
+            >
+              <LocateFixed className="w-4 h-4" />
+              <span>
                 {locationStatus === 'active'
-                  ? 'Nearest Bus Stops to You'
-                  : 'Nearby Chennai Bus Stops'}
-              </h4>
-              {locationStatus !== 'active' && (
-                <button
-                  type="button"
-                  onClick={onRequestLocation}
-                  className="min-h-[30px] px-3 rounded-full bg-[#1a73e8] hover:bg-[#1557b0] text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer active:scale-95 transition-all shrink-0"
-                >
-                  <LocateFixed className="w-3 h-3" />
-                  <span>{locationStatus === 'locating' ? 'Locating...' : 'Enable GPS'}</span>
-                </button>
+                  ? `Live GPS active (±${userCoords?.accuracy || 0}m)`
+                  : locationStatus === 'locating'
+                    ? 'Locating your GPS...'
+                    : 'Use my live mobile / browser GPS'}
+              </span>
+            </button>
+            {locationError && (
+              <p className="text-[11px] text-[#c26a0d] leading-snug">{locationError}</p>
+            )}
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {['Sithalapakkam', 'Perumbakkam', 'Medavakkam', 'Vengaivasal', 'Velachery', 'West Tambaram', 'East Tambaram', 'Sholinganallur'].map(
+                (area) => (
+                  <button
+                    key={area}
+                    type="button"
+                    onClick={() => {
+                      const stop = getStopCoordinates(area);
+                      if (stop) {
+                        setManualAnchor(stop);
+                        mapRef.current?.setView([stop.lat, stop.lng], 14, { animate: true });
+                        setSheetMode('summary');
+                      }
+                    }}
+                    className={`min-h-[32px] px-3 rounded-full text-[11.5px] font-semibold cursor-pointer ${
+                      localityName.toLowerCase().includes(area.toLowerCase())
+                        ? 'bg-slate-900 text-white'
+                        : 'bg-[#f4f5f7] text-slate-700'
+                    }`}
+                  >
+                    {area}
+                  </button>
+                )
               )}
             </div>
+          </div>
+        ) : null}
 
-            {locationError && locationStatus !== 'active' && (
-              <p className="text-[11px] text-[#c26a0d] font-medium leading-snug">
-                {locationError}
-              </p>
-            )}
-
-            <div className="space-y-1.5">
-              {nearestStops.slice(0, 3).map((stop) => (
-                <div
-                  key={stop.name}
-                  className="flex items-center justify-between gap-2 py-2 border-b border-slate-100 last:border-b-0"
-                >
-                  <button
-                    type="button"
-                    onClick={() => focusStop(stop)}
-                    className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
-                  >
-                    <span className="w-7 h-7 rounded-full bg-blue-50 text-[#0066cc] flex items-center justify-center text-[11px] font-black shrink-0">
-                      B
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[12.5px] font-semibold text-slate-900 truncate">
-                        {stop.name}
-                      </span>
-                      <span className="block text-[10.5px] text-[#70757a] truncate">
-                        {stop.routes.length > 0
-                          ? `Buses: ${stop.routes.slice(0, 4).join(', ')}`
-                          : 'Tap to inspect'}
-                      </span>
-                    </span>
-                  </button>
-                  {userCoords && (
-                    <span className="text-[11px] font-bold text-[#0066cc] tabular-nums shrink-0">
-                      {formatDistance(stop.distanceKm)}
-                    </span>
-                  )}
-                </div>
-              ))}
-            </div>
+        {/* Search Results Drawer when typing */}
+        {searchFocused && hasSearchHits && (
+          <div className="mb-3 max-h-[205px] overflow-y-auto no-scrollbar divide-y divide-slate-100 border border-slate-100 rounded-2xl">
+            {searchResults.pinned.map((rn) => (
+              <button
+                key={`pin-${rn}`}
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  setSearchQuery(rn);
+                  selectAndPlotRoute(rn);
+                }}
+                className="w-full px-3.5 py-2.5 flex items-center gap-2.5 text-left hover:bg-slate-50 cursor-pointer"
+              >
+                <span className="min-w-[54px] px-2 py-1 rounded-lg bg-[#f3e8f6] text-[#5c3069] text-[11.5px] font-bold text-center">
+                  {rn}
+                </span>
+                <span className="text-[12.5px] font-semibold text-slate-900 truncate">
+                  South Chennai Route · Road-snapped
+                </span>
+              </button>
+            ))}
+            {searchResults.stops.map((stop) => (
+              <button
+                key={`st-${stop.name}`}
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  setSearchQuery(stop.name);
+                  setSearchFocused(false);
+                  setManualAnchor(stop);
+                  setSelectedStopInfo({ ...stop, source: 'mtc' });
+                  setSheetMode('stop');
+                  mapRef.current?.setView([stop.lat, stop.lng], 15, { animate: true });
+                }}
+                className="w-full px-3.5 py-2.5 flex items-center gap-2.5 text-left hover:bg-slate-50 cursor-pointer"
+              >
+                <MapPin className="w-4 h-4 text-[#1769c7] shrink-0" />
+                <span className="text-[12.5px] font-semibold text-slate-900 truncate">
+                  {stop.name}
+                </span>
+              </button>
+            ))}
+            {searchResults.routes.map((route) => (
+              <button
+                key={route.id}
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  setSearchQuery(route.routeNo);
+                  selectAndPlotRoute(route.routeNo, route);
+                }}
+                className="w-full px-3.5 py-2.5 flex items-center gap-2.5 text-left hover:bg-slate-50 cursor-pointer"
+              >
+                <span className="min-w-[54px] px-2 py-1 rounded-lg bg-[#f4f5f7] text-slate-900 text-[11.5px] font-bold text-center shrink-0">
+                  {route.routeNo}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[12.5px] font-semibold text-slate-900 truncate">
+                    {route.origin} → {route.destination}
+                  </span>
+                  <span className="block text-[10.5px] text-[#70757a]">
+                    {ROUTE_CATEGORY_LABELS[route.category]} · {route.via.length + 2} stops
+                  </span>
+                </span>
+              </button>
+            ))}
           </div>
         )}
+
+        {/* Iconic Vivid Gradient Search Pill (Exact match to screenshot) */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (searchResults.pinned[0]) selectAndPlotRoute(searchResults.pinned[0]);
+            else if (searchResults.routes[0]) selectAndPlotRoute(searchResults.routes[0].routeNo, searchResults.routes[0]);
+          }}
+          className="h-[52px] rounded-full bg-gradient-to-r from-[#df16f2] via-[#ff1e42] to-[#ff5a0e] px-5 flex items-center justify-between gap-3 shadow-[0_8px_22px_rgba(255,30,66,0.28)] shrink-0"
+        >
+          <input
+            type="text"
+            value={searchQuery}
+            onFocus={() => setSearchFocused(true)}
+            onBlur={() => setTimeout(() => setSearchFocused(false), 180)}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setSearchFocused(true);
+            }}
+            placeholder='Search "Bus / Stops"'
+            aria-label="Search buses or stops"
+            className="w-full bg-transparent text-white placeholder:text-white/95 font-medium text-[16px] focus:outline-none"
+          />
+          {searchQuery ? (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery('');
+                setSearchFocused(false);
+              }}
+              aria-label="Clear search"
+              className="text-white/90 hover:text-white p-1 cursor-pointer shrink-0"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          ) : (
+            <button
+              type="submit"
+              aria-label="Search"
+              className="text-white p-1 cursor-pointer shrink-0"
+            >
+              <Search className="w-[22px] h-[22px] stroke-[2.2]" />
+            </button>
+          )}
+        </form>
       </div>
     </div>
   );

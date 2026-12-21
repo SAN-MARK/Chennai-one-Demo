@@ -645,6 +645,7 @@ export default function App() {
                           locationStatus={userLocation.status}
                           locationError={userLocation.errorMessage}
                           onRequestLocation={userLocation.requestLocation}
+                          onClose={() => setActiveTab('home')}
                           initialQuery={trackerIntent?.query}
                           initialRouteNo={trackerIntent?.routeNo || null}
                           initialStopName={trackerIntent?.stopName || null}
