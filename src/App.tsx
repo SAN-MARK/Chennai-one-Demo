@@ -222,9 +222,6 @@ export default function App() {
     localStorage.setItem('findback_wallet_transactions', JSON.stringify(walletTransactions));
   }, [walletTransactions]);
 
-  // Live clock in the phone header
-  const [phoneClock, setPhoneClock] = useState<string>('13:26');
-
   // Trip planner state (Home Tab)
   const [plannerSource, setPlannerSource] = useState('Chennai Central');
   const [plannerDest, setPlannerDest] = useState('Adyar');
@@ -232,17 +229,6 @@ export default function App() {
 
   // Quick renewed animation states
   const [showRenewalBanner, setShowRenewalBanner] = useState(false);
-
-  useEffect(() => {
-    // Local device hour tracking for top bar
-    const updateTime = () => {
-      const now = new Date();
-      setPhoneClock(now.toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit' }));
-    };
-    updateTime();
-    const interval = setInterval(updateTime, 1000);
-    return () => clearInterval(interval);
-  }, []);
 
   const handleRenewPass = () => {
     setRenewDate(pass.validTo || '01/09/2026');
@@ -411,31 +397,8 @@ export default function App() {
               )}
             </AnimatePresence>
 
-            {/* Top Smartphone Camera Notch element (Mock Bezel details for realism) */}
-            <div className="absolute top-0 inset-x-0 h-7 bg-slate-950 z-50 flex justify-between items-center px-6 text-xs select-none">
-              <span className="font-sans font-bold text-slate-400 text-[11px] pointer-events-none">{phoneClock}</span>
-              {/* Central Camera pill */}
-              <div className="hidden md:block w-24 h-4 bg-black rounded-full mx-auto border border-neutral-900 absolute left-1/2 -translate-x-1/2 top-1.5 pointer-events-none" />
-              <button 
-                onClick={() => setIsOffline(prev => !prev)}
-                className="flex items-center gap-1.5 text-slate-400 hover:text-white transition-all cursor-pointer bg-transparent border-none outline-none"
-                title="Toggle Online/Offline Status"
-              >
-                {isOffline ? (
-                  <span className="flex items-center gap-1 bg-rose-500/10 border border-rose-500/25 px-1.5 py-0.5 rounded text-[8.5px] font-black text-rose-400 animate-pulse uppercase">
-                    <WifiOff className="w-2.5 h-2.5" /> Offline
-                  </span>
-                ) : (
-                  <span className="flex items-center gap-1 bg-emerald-500/10 border border-emerald-500/25 px-1.5 py-0.5 rounded text-[8.5px] font-black text-emerald-400 uppercase">
-                    <Wifi className="w-2.5 h-2.5" /> Online
-                  </span>
-                )}
-                <span className="text-[10px]">🔋</span>
-              </button>
-            </div>
-
             {/* Smart Screen Canvas Body */}
-            <div className="flex-grow flex flex-col pt-7 pb-0 relative overflow-hidden" id="simulated-touch-screen">
+            <div className="flex-grow flex flex-col pt-0 pb-0 relative overflow-hidden" id="simulated-touch-screen">
 
               {!isLoggedIn ? (
                 /* BEAUTIFUL CHENNAI ONE RED & WHITE LOGIN SCREEN */
@@ -565,7 +528,7 @@ export default function App() {
                       <motion.div 
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
-                        className="absolute inset-0 pt-7 flex flex-col"
+                        className="absolute inset-0 flex flex-col"
                       >
                         <HomePage 
                           onSelectCategory={(cat) => {
@@ -638,7 +601,7 @@ export default function App() {
                       <motion.div 
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
-                        className="absolute inset-0 pt-7 flex flex-col"
+                        className="absolute inset-0 flex flex-col"
                       >
                         <LiveMap
                           userCoords={userLocation.coords}
@@ -659,7 +622,7 @@ export default function App() {
                       <motion.div 
                         initial={{ opacity: 0, y: 15 }}
                         animate={{ opacity: 1, y: 0 }}
-                        className="absolute inset-x-0 top-7 bottom-0 flex flex-col overflow-y-auto no-scrollbar bg-[#fafafa]"
+                        className="absolute inset-0 flex flex-col overflow-y-auto no-scrollbar bg-[#fafafa]"
                       >
                         <TicketSimulator
                           tickets={tickets}
@@ -673,7 +636,7 @@ export default function App() {
                       <motion.div 
                         initial={{ opacity: 0, x: 15 }}
                         animate={{ opacity: 1, x: 0 }}
-                        className="absolute inset-x-0 top-7 bottom-0 flex flex-col overflow-y-auto no-scrollbar"
+                        className="absolute inset-0 flex flex-col overflow-y-auto no-scrollbar"
                       >
                         <ProfileTab 
                           user={user} 
@@ -694,7 +657,7 @@ export default function App() {
                       <motion.div 
                         initial={{ opacity: 0, y: 15 }}
                         animate={{ opacity: 1, y: 0 }}
-                        className="absolute inset-x-0 top-7 bottom-0 flex flex-col px-5 pt-5 pb-28 overflow-y-auto no-scrollbar"
+                        className="absolute inset-0 flex flex-col px-5 pt-5 pb-28 overflow-y-auto no-scrollbar"
                       >
                         <WalletTab 
                           balance={walletBalance} 

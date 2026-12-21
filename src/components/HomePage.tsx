@@ -2,10 +2,6 @@ import React, { useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Search, MapPin, X, Bus, Clock, LocateFixed, Loader2 } from 'lucide-react';
 import {
-  Bus3DIcon,
-  Metro3DIcon,
-  Train3DIcon,
-  Auto3DIcon,
   PremiumBus3DIcon,
   ChennaiSkylineIllustration,
 } from './TransitIllustrations';
@@ -273,46 +269,66 @@ export default function HomePage({
         <button
           type="button"
           onClick={() => onSelectCategory('Bus')}
-          className="w-[84px] h-[104px] shrink-0 rounded-[20px] bg-white border border-slate-100 shadow-[0_2px_10px_rgba(15,23,42,0.045)] flex flex-col items-center justify-between pt-2.5 pb-2 px-1 cursor-pointer active:scale-95 transition-transform"
+          className="w-[82px] h-[98px] shrink-0 rounded-[22px] bg-white border border-slate-100/90 shadow-[0_2px_10px_rgba(15,23,42,0.045)] flex flex-col items-center justify-between pt-2 pb-2 overflow-hidden cursor-pointer active:scale-95 transition-transform"
         >
-          <Bus3DIcon className="w-[74px] h-[58px]" />
-          <span className="text-[12.5px] font-semibold text-slate-900 leading-none">Bus</span>
+          <img
+            src="/assets/icons/mode_bus.png"
+            alt="Bus"
+            draggable={false}
+            className="w-full h-[64px] object-contain object-left select-none pointer-events-none"
+          />
+          <span className="text-[12.5px] font-semibold text-[#1f2937] leading-none">Bus</span>
         </button>
 
         <button
           type="button"
           onClick={() => onSelectCategory('Metro')}
-          className="w-[84px] h-[104px] shrink-0 rounded-[20px] bg-white border border-slate-100 shadow-[0_2px_10px_rgba(15,23,42,0.045)] flex flex-col items-center justify-between pt-2.5 pb-2 px-1 cursor-pointer active:scale-95 transition-transform"
+          className="w-[82px] h-[98px] shrink-0 rounded-[22px] bg-white border border-slate-100/90 shadow-[0_2px_10px_rgba(15,23,42,0.045)] flex flex-col items-center justify-between pt-2 pb-2 overflow-hidden cursor-pointer active:scale-95 transition-transform"
         >
-          <Metro3DIcon className="w-[76px] h-[58px]" />
-          <span className="text-[12.5px] font-semibold text-slate-900 leading-none">Metro</span>
+          <img
+            src="/assets/icons/mode_metro.png"
+            alt="Metro"
+            draggable={false}
+            className="w-full h-[64px] object-contain object-left select-none pointer-events-none"
+          />
+          <span className="text-[12.5px] font-semibold text-[#1f2937] leading-none">Metro</span>
         </button>
 
         <button
           type="button"
           onClick={() => onSelectCategory('Train')}
-          className="w-[84px] h-[104px] shrink-0 rounded-[20px] bg-white border border-slate-100 shadow-[0_2px_10px_rgba(15,23,42,0.045)] flex flex-col items-center justify-between pt-2.5 pb-2 px-1 cursor-pointer active:scale-95 transition-transform"
+          className="w-[82px] h-[98px] shrink-0 rounded-[22px] bg-white border border-slate-100/90 shadow-[0_2px_10px_rgba(15,23,42,0.045)] flex flex-col items-center justify-between pt-2 pb-2 overflow-hidden cursor-pointer active:scale-95 transition-transform"
         >
-          <Train3DIcon className="w-[76px] h-[58px]" />
-          <span className="text-[12.5px] font-semibold text-slate-900 leading-none">Train</span>
+          <img
+            src="/assets/icons/mode_train.png"
+            alt="Train"
+            draggable={false}
+            className="w-full h-[64px] object-contain object-left select-none pointer-events-none"
+          />
+          <span className="text-[12.5px] font-semibold text-[#1f2937] leading-none">Train</span>
         </button>
 
         <button
           type="button"
           onClick={() => onSelectCategory('Auto')}
-          className="w-[84px] h-[104px] shrink-0 rounded-[20px] bg-white border border-slate-100 shadow-[0_2px_10px_rgba(15,23,42,0.045)] flex flex-col items-center justify-between pt-2.5 pb-2 px-1 cursor-pointer active:scale-95 transition-transform"
+          className="w-[82px] h-[98px] shrink-0 rounded-[22px] bg-white border border-slate-100/90 shadow-[0_2px_10px_rgba(15,23,42,0.045)] flex flex-col items-center justify-between pt-2 pb-2 overflow-hidden cursor-pointer active:scale-95 transition-transform"
         >
-          <Auto3DIcon className="w-[70px] h-[58px]" />
-          <span className="text-[12.5px] font-semibold text-slate-900 leading-none">Auto</span>
+          <img
+            src="/assets/icons/mode_auto.png"
+            alt="Auto"
+            draggable={false}
+            className="w-full h-[64px] object-contain select-none pointer-events-none"
+          />
+          <span className="text-[12.5px] font-semibold text-[#1f2937] leading-none">Auto</span>
         </button>
 
         <button
           type="button"
           onClick={() => onSelectCategory('Premium')}
-          className="w-[84px] h-[104px] shrink-0 rounded-[20px] bg-white border border-slate-100 shadow-[0_2px_10px_rgba(15,23,42,0.045)] flex flex-col items-center justify-between pt-2.5 pb-2 px-1 cursor-pointer active:scale-95 transition-transform"
+          className="w-[82px] h-[98px] shrink-0 rounded-[22px] bg-white border border-slate-100/90 shadow-[0_2px_10px_rgba(15,23,42,0.045)] flex flex-col items-center justify-between pt-2 pb-2 px-1 overflow-hidden cursor-pointer active:scale-95 transition-transform"
         >
           <PremiumBus3DIcon className="w-[74px] h-[58px]" />
-          <span className="text-[12.5px] font-semibold text-slate-900 leading-none">Premium</span>
+          <span className="text-[12.5px] font-semibold text-[#1f2937] leading-none">Premium</span>
         </button>
       </div>
 
