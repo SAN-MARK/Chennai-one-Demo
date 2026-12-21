@@ -435,7 +435,7 @@ export default function App() {
                         required
                         value={loginName}
                         onChange={(e) => setLoginName(e.target.value)}
-                        placeholder="e.g. Sanjeev M"
+                        placeholder="Enter your full name"
                         className="w-full bg-white border border-slate-200 rounded-xl py-3 px-4 text-xs md:text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-red-500 focus:ring-2 focus:ring-red-100 font-medium font-sans shadow-sm transition-all"
                       />
                     </div>
@@ -476,7 +476,7 @@ export default function App() {
                         required
                         value={loginEmail}
                         onChange={(e) => setLoginEmail(e.target.value)}
-                        placeholder="e.g. sanjeev@chennai.gov.in"
+                        placeholder="Enter your email address"
                         className="w-full bg-white border border-slate-200 rounded-xl py-3 px-4 text-xs md:text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-red-500 focus:ring-2 focus:ring-red-100 font-medium font-mono shadow-sm transition-all"
                       />
                     </div>

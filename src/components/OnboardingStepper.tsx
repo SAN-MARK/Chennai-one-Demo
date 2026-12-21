@@ -241,7 +241,7 @@ export const OnboardingStepper: React.FC<OnboardingStepperProps> = ({ onComplete
 
             <div className="space-y-2">
               <h2 className="font-display text-2xl font-bold text-[#111111] leading-snug">
-                Hey SANJEEV, Welcome to Chennai One!
+                Welcome to Chennai One!
               </h2>
               <p className="font-serif text-sm text-[#6B5F52] leading-relaxed">
                 To start booking rides, please allow us to find you by providing location access.
@@ -249,7 +249,7 @@ export const OnboardingStepper: React.FC<OnboardingStepperProps> = ({ onComplete
             </div>
 
             <button
-              onClick={() => onComplete(phone, 'SANJEEV')}
+              onClick={() => onComplete(phone, '')}
               className="w-full py-3.5 bg-[#C08B4F] text-[#111111] font-sans text-xs uppercase tracking-wider font-semibold rounded-[2px] hover:bg-[#a87236] transition-colors cursor-pointer"
             >
               Grant Location Access
