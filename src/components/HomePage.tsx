@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Search, MapPin, X, Bus, Clock, LocateFixed, Loader2 } from 'lucide-react';
+import { Search, MapPin, X, Bus, Clock, LocateFixed, Loader2, Languages, Scale } from 'lucide-react';
 import {
   PremiumBus3DIcon,
   ChennaiSkylineIllustration,
@@ -22,6 +22,8 @@ interface HomePageProps {
   locationError: string | null;
   onRequestLocation: () => void;
   onOpenTracker: (opts: { query?: string; routeNo?: string; stopName?: string }) => void;
+  onOpenSmartScorer?: () => void;
+  onOpenLiveTranslate?: () => void;
 }
 
 const BANNER_SLIDES = [
@@ -70,6 +72,8 @@ export default function HomePage({
   locationError,
   onRequestLocation,
   onOpenTracker,
+  onOpenSmartScorer,
+  onOpenLiveTranslate,
 }: HomePageProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeSlide, setActiveSlide] = useState(0);
@@ -459,6 +463,50 @@ export default function HomePage({
                 </div>
               </button>
             ))}
+          </div>
+        )}
+
+        {/* Commute Tools: Smart Sort & Score + Live Voice Translator */}
+        {(onOpenSmartScorer || onOpenLiveTranslate) && (
+          <div className="pt-5 grid grid-cols-2 gap-2.5">
+            {onOpenSmartScorer && (
+              <button
+                type="button"
+                onClick={onOpenSmartScorer}
+                className="bg-white rounded-2xl p-3.5 border border-slate-100 shadow-[0_2px_8px_rgba(15,23,42,0.04)] text-left flex flex-col gap-2 hover:bg-slate-50 active:scale-[0.98] transition-all cursor-pointer"
+              >
+                <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                  <Scale className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="text-[12.5px] font-bold text-slate-900 leading-tight">
+                    Smart Score
+                  </div>
+                  <div className="text-[10.5px] text-slate-500 font-medium mt-0.5 leading-snug">
+                    Sort bus tier &amp; issues
+                  </div>
+                </div>
+              </button>
+            )}
+            {onOpenLiveTranslate && (
+              <button
+                type="button"
+                onClick={onOpenLiveTranslate}
+                className="bg-white rounded-2xl p-3.5 border border-slate-100 shadow-[0_2px_8px_rgba(15,23,42,0.04)] text-left flex flex-col gap-2 hover:bg-slate-50 active:scale-[0.98] transition-all cursor-pointer"
+              >
+                <div className="w-8 h-8 rounded-xl bg-rose-50 text-[#e11d48] flex items-center justify-center">
+                  <Languages className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="text-[12.5px] font-bold text-slate-900 leading-tight">
+                    Live Translate
+                  </div>
+                  <div className="text-[10.5px] text-slate-500 font-medium mt-0.5 leading-snug">
+                    Tamil &amp; voice speech
+                  </div>
+                </div>
+              </button>
+            )}
           </div>
         )}
       </div>

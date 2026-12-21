@@ -45,6 +45,8 @@ import SplashScreen from './components/SplashScreen';
 import HomePage from './components/HomePage';
 import FloatingNavbar from './components/FloatingNavbar';
 import DigitalTicketModal from './components/DigitalTicketModal';
+import SmartCommuteScorer from './components/SmartCommuteScorer';
+import LiveTranslateModal from './components/LiveTranslateModal';
 import { useUserLocation } from './hooks/useUserLocation';
 
 export default function App() {
@@ -90,6 +92,13 @@ export default function App() {
   const [isOffline, setIsOffline] = useState<boolean>(() => {
     return localStorage.getItem('findback_offline') === 'true';
   });
+  const [gmpQuotaExceeded, setGmpQuotaExceeded] = useState<boolean>(false);
+
+  useEffect(() => {
+    const onQuota = () => setGmpQuotaExceeded(true);
+    window.addEventListener('gmp-quota-exceeded', onQuota);
+    return () => window.removeEventListener('gmp-quota-exceeded', onQuota);
+  }, []);
 
   useEffect(() => {
     localStorage.setItem('findback_offline', isOffline ? 'true' : 'false');
@@ -183,6 +192,8 @@ export default function App() {
   const [showHistory, setShowHistory] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
   const [showScanner, setShowScanner] = useState(false);
+  const [showSmartScorer, setShowSmartScorer] = useState(false);
+  const [showLiveTranslate, setShowLiveTranslate] = useState(false);
   const [showRenewDialog, setShowRenewDialog] = useState(false);
   const [renewDate, setRenewDate] = useState('01/09/2026');
   const [renewPhotoUrl, setRenewPhotoUrl] = useState('');
@@ -399,6 +410,22 @@ export default function App() {
 
             {/* Smart Screen Canvas Body */}
             <div className="flex-grow flex flex-col pt-0 pb-0 relative overflow-hidden" id="simulated-touch-screen">
+              {gmpQuotaExceeded && (
+                <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
+                  <span>
+                    Google Maps Platform quota reached. If you are the app owner, visit{' '}
+                    <a
+                      href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="underline font-semibold text-amber-950 hover:text-amber-800"
+                    >
+                      maps developer site
+                    </a>{' '}
+                    for instructions to update your account.
+                  </span>
+                </div>
+              )}
 
               {!isLoggedIn ? (
                 /* BEAUTIFUL CHENNAI ONE RED & WHITE LOGIN SCREEN */
@@ -544,6 +571,8 @@ export default function App() {
                             setTrackerIntent(opts);
                             setActiveTab('live');
                           }}
+                          onOpenSmartScorer={() => setShowSmartScorer(true)}
+                          onOpenLiveTranslate={() => setShowLiveTranslate(true)}
                         />
                       </motion.div>
                     )}
@@ -769,6 +798,16 @@ export default function App() {
                       >
                         <HelpSupport onClose={() => setShowHelp(false)} />
                       </motion.div>
+                    )}
+
+                    {/* 3b. Smart Commute Sort & Score (gemini-decision-2) */}
+                    {showSmartScorer && (
+                      <SmartCommuteScorer onClose={() => setShowSmartScorer(false)} />
+                    )}
+
+                    {/* 3c. Live Voice Translator (gemini-4-live-translate) */}
+                    {showLiveTranslate && (
+                      <LiveTranslateModal onClose={() => setShowLiveTranslate(false)} />
                     )}
 
                     {/* 4. Renew Pass Dialogue Box Modal */}
