@@ -120,6 +120,134 @@ const GoldPlateWatermarkSvg = () => (
   </svg>
 );
 
+/** High-detail crystalline diamond-glitter silver plate & Chennai transit blueprint watermark for ₹2000 Diamond Pass */
+const DiamondPlateWatermarkSvg = () => (
+  <svg
+    viewBox="0 0 380 600"
+    preserveAspectRatio="xMidYMid slice"
+    className="absolute inset-0 w-full h-full pointer-events-none select-none"
+    aria-hidden="true"
+  >
+    <defs>
+      {/* Real fine crystalline foil grain */}
+      <filter id="diamondFoilNoise" x="0%" y="0%" width="100%" height="100%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.92" numOctaves="3" seed="17" result="noise" />
+        <feColorMatrix
+          type="matrix"
+          values="0 0 0 0 0.95  0 0 0 0 0.97  0 0 0 0 1  0 0 0 0.24 0"
+          in="noise"
+        />
+      </filter>
+
+      {/* Soft radial starburst bokeh halo */}
+      <radialGradient id="diamondGlintHalo" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stopColor="#ffffff" stopOpacity="0.95" />
+        <stop offset="28%" stopColor="#f8fafc" stopOpacity="0.52" />
+        <stop offset="65%" stopColor="#e2e8f0" stopOpacity="0.14" />
+        <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+      </radialGradient>
+
+      {/* Dense multi-scale diamond glitter patterns */}
+      <pattern id="diamondGlitterDense" width="36" height="36" patternUnits="userSpaceOnUse">
+        <circle cx="3" cy="5" r="0.85" fill="#ffffff" opacity="0.72" />
+        <circle cx="11" cy="3" r="0.5" fill="#e2e8f0" opacity="0.6" />
+        <circle cx="19" cy="9" r="1.05" fill="#ffffff" opacity="0.82" />
+        <circle cx="29" cy="6" r="0.6" fill="#f8fafc" opacity="0.68" />
+        <circle cx="34" cy="14" r="0.75" fill="#ffffff" opacity="0.65" />
+        <circle cx="7" cy="16" r="0.65" fill="#475569" opacity="0.22" />
+        <circle cx="14" cy="21" r="0.9" fill="#ffffff" opacity="0.78" />
+        <circle cx="25" cy="19" r="0.55" fill="#334155" opacity="0.18" />
+        <circle cx="31" cy="27" r="1.0" fill="#ffffff" opacity="0.76" />
+        <circle cx="5" cy="28" r="0.8" fill="#f1f5f9" opacity="0.7" />
+        <circle cx="17" cy="33" r="0.6" fill="#ffffff" opacity="0.65" />
+        <circle cx="22" cy="29" r="0.5" fill="#1e293b" opacity="0.16" />
+        <circle cx="9" cy="35" r="0.45" fill="#ffffff" opacity="0.55" />
+      </pattern>
+
+      <pattern id="diamondSparkleMicro" width="18" height="18" patternUnits="userSpaceOnUse">
+        <circle cx="2" cy="3" r="0.45" fill="#ffffff" opacity="0.65" />
+        <circle cx="8" cy="6" r="0.4" fill="#334155" opacity="0.18" />
+        <circle cx="14" cy="4" r="0.55" fill="#ffffff" opacity="0.68" />
+        <circle cx="5" cy="12" r="0.5" fill="#f8fafc" opacity="0.62" />
+        <circle cx="11" cy="15" r="0.45" fill="#ffffff" opacity="0.72" />
+        <circle cx="16" cy="11" r="0.4" fill="#475569" opacity="0.2" />
+      </pattern>
+    </defs>
+
+    {/* Layered glitter base + crystalline turbulence */}
+    <rect width="380" height="600" fill="url(#diamondSparkleMicro)" />
+    <rect width="380" height="600" fill="url(#diamondGlitterDense)" />
+    <rect width="380" height="600" filter="url(#diamondFoilNoise)" opacity="0.85" />
+
+    {/* Detailed stippled white Chennai architectural & transit line-art matching reference */}
+    <g fill="none" stroke="#ffffff" strokeWidth="1.05" strokeDasharray="1.8 2.6" opacity="0.42">
+      {/* Top-left dotted arches & bridge skyline */}
+      <path d="M-8 62 Q38 42 74 78" />
+      <path d="M12 108 H84 V142 H12 Z" opacity="0.7" />
+      <path d="M22 108 V86 H44 V108 M52 108 V92 H74 V108" opacity="0.65" />
+      <circle cx="48" cy="166" r="26" opacity="0.55" />
+
+      {/* Top-right Ripon / Chennai Central pediment & clock tower */}
+      <path d="M266 36 H356 V76 H266 Z" />
+      <path d="M284 36 L311 10 L338 36" />
+      <line x1="278" y1="48" x2="344" y2="48" />
+      <line x1="278" y1="60" x2="344" y2="60" />
+      <line x1="296" y1="16" x2="296" y2="76" opacity="0.6" />
+      <line x1="326" y1="16" x2="326" y2="76" opacity="0.6" />
+
+      {/* Middle-left organic transit contour rings */}
+      <circle cx="38" cy="242" r="88" opacity="0.55" />
+      <circle cx="38" cy="242" r="66" opacity="0.62" />
+      <circle cx="38" cy="242" r="42" opacity="0.48" />
+
+      {/* Middle-right tall stippled tower + window bars beside capsule */}
+      <path d="M288 242 H360 V406 H288 Z" opacity="0.72" />
+      <path d="M300 262 H348 M300 280 H348 M300 298 H348 M300 316 H348 M300 334 H348 M300 352 H348 M300 370 H348" opacity="0.65" />
+      <path d="M276 200 Q334 210 385 256" opacity="0.6" />
+      <path d="M276 426 Q336 404 388 456" opacity="0.55" />
+
+      {/* Bottom-left rounded contour emblem (matching reference thumbprint-style arc) */}
+      <path d="M18 468 Q16 376 76 382 Q112 386 116 446 Q120 492 52 492 Q20 492 18 468 Z" opacity="0.78" />
+      <path d="M34 464 Q32 398 72 402 Q96 406 98 444 Q100 474 56 474 Q36 474 34 464 Z" opacity="0.68" />
+      <circle cx="66" cy="442" r="14" opacity="0.6" />
+
+      {/* Bottom transit curves behind seal & QR */}
+      <circle cx="190" cy="542" r="96" opacity="0.42" />
+      <circle cx="190" cy="542" r="72" opacity="0.35" />
+      <path d="M8 522 Q98 492 184 516 T374 494" opacity="0.55" />
+      <path d="M18 552 Q114 526 202 548 T366 530" opacity="0.42" />
+    </g>
+
+    {/* Luminous starburst bokeh glints & crisp 4-point diamond sparkles */}
+    <g>
+      <circle cx="38" cy="184" r="16" fill="url(#diamondGlintHalo)" />
+      <path d="M38 171 L40.5 181.5 L51 184 L40.5 186.5 L38 197 L35.5 186.5 L25 184 L35.5 181.5 Z" fill="#ffffff" />
+
+      <circle cx="24" cy="336" r="22" fill="url(#diamondGlintHalo)" />
+      <path d="M24 318 L27 333 L42 336 L27 339 L24 354 L21 339 L6 336 L21 333 Z" fill="#ffffff" />
+
+      <circle cx="348" cy="112" r="15" fill="url(#diamondGlintHalo)" />
+      <path d="M348 100 L350 110 L360 112 L350 114 L348 124 L346 114 L336 112 L346 110 Z" fill="#ffffff" />
+
+      <circle cx="328" cy="242" r="14" fill="url(#diamondGlintHalo)" />
+      <path d="M328 231 L330 240 L339 242 L330 244 L328 253 L326 244 L317 242 L326 240 Z" fill="#ffffff" />
+
+      <circle cx="352" cy="402" r="18" fill="url(#diamondGlintHalo)" />
+      <path d="M352 387 L354.5 399.5 L367 402 L354.5 404.5 L352 417 L349.5 404.5 L337 402 L349.5 399.5 Z" fill="#ffffff" />
+
+      <circle cx="72" cy="456" r="13" fill="url(#diamondGlintHalo)" />
+      <path d="M72 446 L73.8 454.2 L82 456 L73.8 457.8 L72 466 L70.2 457.8 L62 456 L70.2 454.2 Z" fill="#ffffff" />
+
+      <circle cx="304" cy="542" r="16" fill="url(#diamondGlintHalo)" />
+      <path d="M304 529 L306.2 539.8 L317 542 L306.2 544.2 L304 555 L301.8 544.2 L291 542 L301.8 539.8 Z" fill="#ffffff" />
+
+      <circle cx="64" cy="58" r="12" fill="url(#diamondGlintHalo)" />
+      <circle cx="294" cy="46" r="11" fill="url(#diamondGlintHalo)" />
+      <circle cx="88" cy="560" r="13" fill="url(#diamondGlintHalo)" />
+    </g>
+  </svg>
+);
+
 /** Embossed gold circular MONTHLY PASS foil stamp peeking behind the right upper side of the capsule */
 const MonthlyPassStampSvg = ({ amount }: { amount: number }) => (
   <svg
@@ -211,137 +339,193 @@ const OfficerSignatureSvg = () => (
   </svg>
 );
 
-/** Sculpted 3D molten gold wax seal stamp with deeply embossed MTC lettering */
-const WaxSealMtcSvg = ({ shimmerX = 32, shimmerY = 26 }: { shimmerX?: number; shimmerY?: number }) => (
-  <svg
-    viewBox="0 0 128 128"
-    className="w-[82px] h-[82px] select-none drop-shadow-[0_7px_9px_rgba(32,20,0,0.62)]"
-    aria-label="Official MTC 3D Gold Wax Seal"
-  >
-    <defs>
-      {/* Dynamic specular wax outer metallic gradient */}
-      <radialGradient id="waxRimGrad" cx={`${shimmerX}%`} cy={`${shimmerY}%`} r="74%">
-        <stop offset="0%" stopColor="#fff9cc" />
-        <stop offset="18%" stopColor="#f8de70" />
-        <stop offset="44%" stopColor="#c99519" />
-        <stop offset="70%" stopColor="#6c4902" />
-        <stop offset="88%" stopColor="#3b2600" />
-        <stop offset="100%" stopColor="#a87c14" />
-      </radialGradient>
+/** Sculpted 3D molten gold or chrome-silver wax seal stamp with deeply embossed MTC lettering */
+const WaxSealMtcSvg = ({
+  shimmerX = 32,
+  shimmerY = 26,
+  variant = 'gold',
+}: {
+  shimmerX?: number;
+  shimmerY?: number;
+  variant?: 'gold' | 'silver';
+}) => {
+  const isSilver = variant === 'silver';
+  const ids = {
+    rim: isSilver ? 'waxSilverRimGrad' : 'waxRimGrad',
+    ridge: isSilver ? 'waxSilverRidgeBevel' : 'waxRidgeBevel',
+    moat: isSilver ? 'waxSilverMoatGrad' : 'waxMoatGrad',
+    face: isSilver ? 'waxSilverFaceGrad' : 'waxFaceGrad',
+    emboss: isSilver ? 'mtcSilverEmbossGrad' : 'mtcEmbossGrad',
+    depth: isSilver ? 'sealSilverInnerDepth' : 'sealInnerDepth',
+  };
 
-      {/* Outer glossy ridge highlight */}
-      <linearGradient id="waxRidgeBevel" x1="12%" y1="8%" x2="88%" y2="92%">
-        <stop offset="0%" stopColor="#fffbe0" stopOpacity="0.95" />
-        <stop offset="32%" stopColor="#e5ba3b" stopOpacity="0.5" />
-        <stop offset="68%" stopColor="#3d2800" stopOpacity="0.85" />
-        <stop offset="100%" stopColor="#f2cf5b" stopOpacity="0.7" />
-      </linearGradient>
-
-      {/* Recessed circular moat shadow */}
-      <radialGradient id="waxMoatGrad" cx="62%" cy="66%" r="58%">
-        <stop offset="0%" stopColor="#f7d65e" />
-        <stop offset="52%" stopColor="#b98611" />
-        <stop offset="82%" stopColor="#503500" />
-        <stop offset="100%" stopColor="#261700" />
-      </radialGradient>
-
-      {/* Convex stamped central face */}
-      <radialGradient id="waxFaceGrad" cx={`${Math.max(15, shimmerX - 4)}%`} cy={`${Math.max(12, shimmerY - 4)}%`} r="72%">
-        <stop offset="0%" stopColor="#fff5ba" />
-        <stop offset="28%" stopColor="#e9bd3e" />
-        <stop offset="62%" stopColor="#b07d0f" />
-        <stop offset="92%" stopColor="#6a4802" />
-        <stop offset="100%" stopColor="#8b6209" />
-      </radialGradient>
-
-      {/* Embossed letter face gradient */}
-      <linearGradient id="mtcEmbossGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stopColor="#fffbe0" />
-        <stop offset="45%" stopColor="#e3b63a" />
-        <stop offset="100%" stopColor="#8f6306" />
-      </linearGradient>
-
-      <filter id="sealInnerDepth" x="-15%" y="-15%" width="130%" height="130%">
-        <feGaussianBlur stdDeviation="1.4" result="blur" />
-        <feOffset dx="0.8" dy="1.4" result="offsetBlur" />
-        <feComposite in="SourceGraphic" in2="offsetBlur" operator="over" />
-      </filter>
-    </defs>
-
-    {/* Organic sculpted melted gold wax outer contour */}
-    <path
-      d="M64 7 C80 6, 94 11, 105 23 C114 33, 121 48, 120 64 C120 82, 113 96, 100 107 C88 117, 75 122, 60 120 C44 119, 30 112, 20 101 C10 89, 7 75, 8 59 C9 42, 16 28, 28 19 C38 11, 50 8, 64 7 Z"
-      fill="url(#waxRimGrad)"
-      stroke="#4b3100"
-      strokeWidth="1.2"
-    />
-
-    {/* Thick raised melted wax lip undulations */}
-    <path
-      d="M64 12 C78 11, 92 16, 101 27 C109 37, 115 50, 114 64 C114 78, 107 93, 96 102 C85 111, 72 116, 60 114 C46 113, 33 106, 25 96 C16 86, 13 73, 14 59 C15 44, 21 32, 32 24 C41 16, 52 13, 64 12 Z"
-      fill="none"
-      stroke="url(#waxRidgeBevel)"
-      strokeWidth="6.5"
-      opacity="0.85"
-    />
-
-    {/* Glossy bright upper-left melted wax highlight streak */}
-    <path
-      d="M25 46 C27 29, 41 17, 62 15 C74 14, 84 17, 92 24"
-      fill="none"
-      stroke="#fffce2"
-      strokeWidth="3.2"
-      strokeLinecap="round"
-      opacity="0.72"
-    />
-
-    {/* Deep recessed wax trough ring */}
-    <circle cx="64" cy="64" r="41" fill="url(#waxMoatGrad)" stroke="#3d2700" strokeWidth="1.6" />
-
-    {/* Inner pressed ridge & convex gold face */}
-    <circle cx="64" cy="64" r="37.5" fill="url(#waxFaceGrad)" stroke="#fae07c" strokeWidth="1.2" />
-    <circle cx="64" cy="64" r="34" fill="none" stroke="#6d4902" strokeWidth="1" opacity="0.65" />
-
-    {/* Curved micro specular glaze across face */}
-    <path
-      d="M36 48 A31 31 0 0 1 82 36"
-      fill="none"
-      stroke="#fffbe5"
-      strokeWidth="2.8"
-      strokeLinecap="round"
-      opacity="0.58"
-    />
-
-    {/* Bottom-right bounce rim light */}
-    <path
-      d="M44 96 A34 34 0 0 0 96 76"
-      fill="none"
-      stroke="#ffe98f"
-      strokeWidth="1.6"
-      strokeLinecap="round"
-      opacity="0.55"
-    />
-
-    {/* Deeply Embossed MTC Letters: shadow -> bright bevel -> raised gold face */}
-    <g
-      fontFamily="system-ui, -apple-system, 'Arial Narrow', sans-serif"
-      fontWeight="900"
-      fontSize="30"
-      textAnchor="middle"
-      letterSpacing="-0.5"
+  return (
+    <svg
+      viewBox="0 0 128 128"
+      className={`w-[82px] h-[82px] select-none ${
+        isSilver
+          ? 'drop-shadow-[0_7px_10px_rgba(15,23,42,0.52)]'
+          : 'drop-shadow-[0_7px_9px_rgba(32,20,0,0.62)]'
+      }`}
+      aria-label={isSilver ? 'Official MTC 3D Silver Diamond Seal' : 'Official MTC 3D Gold Wax Seal'}
     >
-      <text x="65.6" y="75.8" fill="#3a2400" opacity="0.88">
-        MTC
-      </text>
-      <text x="62.9" y="73.2" fill="#fffbe0" opacity="0.85">
-        MTC
-      </text>
-      <text x="64" y="74.4" fill="url(#mtcEmbossGrad)" filter="url(#sealInnerDepth)">
-        MTC
-      </text>
-    </g>
-  </svg>
-);
+      <defs>
+        <radialGradient id={ids.rim} cx={`${shimmerX}%`} cy={`${shimmerY}%`} r="74%">
+          <stop offset="0%" stopColor={isSilver ? '#ffffff' : '#fff9cc'} />
+          <stop offset="18%" stopColor={isSilver ? '#e2e8f0' : '#f8de70'} />
+          <stop offset="44%" stopColor={isSilver ? '#94a3b8' : '#c99519'} />
+          <stop offset="70%" stopColor={isSilver ? '#475569' : '#6c4902'} />
+          <stop offset="88%" stopColor={isSilver ? '#1e293b' : '#3b2600'} />
+          <stop offset="100%" stopColor={isSilver ? '#cbd5e1' : '#a87c14'} />
+        </radialGradient>
+
+        <linearGradient id={ids.ridge} x1="12%" y1="8%" x2="88%" y2="92%">
+          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.95" />
+          <stop offset="32%" stopColor={isSilver ? '#cbd5e1' : '#e5ba3b'} stopOpacity="0.55" />
+          <stop offset="68%" stopColor={isSilver ? '#334155' : '#3d2800'} stopOpacity="0.85" />
+          <stop offset="100%" stopColor={isSilver ? '#f1f5f9' : '#f2cf5b'} stopOpacity="0.75" />
+        </linearGradient>
+
+        <radialGradient id={ids.moat} cx="62%" cy="66%" r="58%">
+          <stop offset="0%" stopColor={isSilver ? '#e2e8f0' : '#f7d65e'} />
+          <stop offset="52%" stopColor={isSilver ? '#64748b' : '#b98611'} />
+          <stop offset="82%" stopColor={isSilver ? '#334155' : '#503500'} />
+          <stop offset="100%" stopColor={isSilver ? '#0f172a' : '#261700'} />
+        </radialGradient>
+
+        <radialGradient
+          id={ids.face}
+          cx={`${Math.max(15, shimmerX - 4)}%`}
+          cy={`${Math.max(12, shimmerY - 4)}%`}
+          r="72%"
+        >
+          <stop offset="0%" stopColor={isSilver ? '#ffffff' : '#fff5ba'} />
+          <stop offset="28%" stopColor={isSilver ? '#cbd5e1' : '#e9bd3e'} />
+          <stop offset="62%" stopColor={isSilver ? '#64748b' : '#b07d0f'} />
+          <stop offset="92%" stopColor={isSilver ? '#334155' : '#6a4802'} />
+          <stop offset="100%" stopColor={isSilver ? '#94a3b8' : '#8b6209'} />
+        </radialGradient>
+
+        <linearGradient id={ids.emboss} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#ffffff" />
+          <stop offset="45%" stopColor={isSilver ? '#cbd5e1' : '#e3b63a'} />
+          <stop offset="100%" stopColor={isSilver ? '#475569' : '#8f6306'} />
+        </linearGradient>
+
+        <filter id={ids.depth} x="-15%" y="-15%" width="130%" height="130%">
+          <feGaussianBlur stdDeviation="1.4" result="blur" />
+          <feOffset dx="0.8" dy="1.4" result="offsetBlur" />
+          <feComposite in="SourceGraphic" in2="offsetBlur" operator="over" />
+        </filter>
+      </defs>
+
+      <path
+        d="M64 7 C80 6, 94 11, 105 23 C114 33, 121 48, 120 64 C120 82, 113 96, 100 107 C88 117, 75 122, 60 120 C44 119, 30 112, 20 101 C10 89, 7 75, 8 59 C9 42, 16 28, 28 19 C38 11, 50 8, 64 7 Z"
+        fill={`url(#${ids.rim})`}
+        stroke={isSilver ? '#334155' : '#4b3100'}
+        strokeWidth="1.2"
+      />
+
+      <path
+        d="M64 12 C78 11, 92 16, 101 27 C109 37, 115 50, 114 64 C114 78, 107 93, 96 102 C85 111, 72 116, 60 114 C46 113, 33 106, 25 96 C16 86, 13 73, 14 59 C15 44, 21 32, 32 24 C41 16, 52 13, 64 12 Z"
+        fill="none"
+        stroke={`url(#${ids.ridge})`}
+        strokeWidth="6.5"
+        opacity="0.88"
+      />
+
+      <path
+        d="M25 46 C27 29, 41 17, 62 15 C74 14, 84 17, 92 24"
+        fill="none"
+        stroke="#ffffff"
+        strokeWidth="3.2"
+        strokeLinecap="round"
+        opacity="0.78"
+      />
+
+      <circle
+        cx="64"
+        cy="64"
+        r="41"
+        fill={`url(#${ids.moat})`}
+        stroke={isSilver ? '#1e293b' : '#3d2700'}
+        strokeWidth="1.6"
+      />
+
+      <circle
+        cx="64"
+        cy="64"
+        r="37.5"
+        fill={`url(#${ids.face})`}
+        stroke={isSilver ? '#f8fafc' : '#fae07c'}
+        strokeWidth="1.3"
+      />
+      <circle
+        cx="64"
+        cy="64"
+        r="34"
+        fill="none"
+        stroke={isSilver ? '#334155' : '#6d4902'}
+        strokeWidth="1.1"
+        opacity="0.7"
+      />
+
+      {/* Sculpted liquid-chrome specular folds around outer silver rim */}
+      {isSilver && (
+        <g fill="none" strokeLinecap="round">
+          <path d="M16 54 C18 33, 33 17, 56 13" stroke="#ffffff" strokeWidth="4.2" opacity="0.92" />
+          <path d="M78 15 C96 20, 110 35, 114 55" stroke="#1e293b" strokeWidth="3.8" opacity="0.65" />
+          <path d="M112 72 C108 92, 93 108, 71 113" stroke="#ffffff" strokeWidth="4.2" opacity="0.88" />
+          <path d="M52 114 C31 110, 17 95, 14 73" stroke="#0f172a" strokeWidth="3.8" opacity="0.68" />
+          <path d="M22 36 L30 42 M98 30 L90 38 M104 88 L95 82 M28 96 L36 88" stroke="#ffffff" strokeWidth="2.4" opacity="0.72" />
+        </g>
+      )}
+
+      <path
+        d="M36 48 A31 31 0 0 1 82 36"
+        fill="none"
+        stroke="#ffffff"
+        strokeWidth="3"
+        strokeLinecap="round"
+        opacity={isSilver ? '0.75' : '0.62'}
+      />
+
+      <path
+        d="M44 96 A34 34 0 0 0 96 76"
+        fill="none"
+        stroke={isSilver ? '#ffffff' : '#ffe98f'}
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        opacity={isSilver ? '0.68' : '0.55'}
+      />
+
+      <g
+        fontFamily="system-ui, -apple-system, 'Arial Narrow', sans-serif"
+        fontWeight="900"
+        fontSize={isSilver ? '28' : '30'}
+        textAnchor="middle"
+        letterSpacing={isSilver ? '0.4' : '-0.5'}
+      >
+        <text x="65.6" y="75.8" fill={isSilver ? '#0f172a' : '#3a2400'} opacity="0.88">
+          MTC
+        </text>
+        <text x="62.9" y="73.2" fill="#ffffff" opacity="0.95">
+          MTC
+        </text>
+        <text
+          x="64"
+          y="74.4"
+          fill={isSilver ? '#f1f5f9' : `url(#${ids.emboss})`}
+          stroke={isSilver ? '#475569' : 'none'}
+          strokeWidth={isSilver ? '0.6' : '0'}
+          filter={`url(#${ids.depth})`}
+        >
+          MTC
+        </text>
+      </g>
+    </svg>
+  );
+};
 
 /** Exact tilted royal-blue "Pass Activated!" sticker with oversized lime-green Chennai One "1" emblem */
 const PassActivatedStickerSvg = ({ isActive }: { isActive: boolean }) => (
@@ -528,9 +712,26 @@ export default function PassCard({
     setTilt({ rx: 0, ry: 0, gx: 34, gy: 24 });
   };
 
-  // Format date matching "Mar 25"
+  // Format date matching "Mar 25" (Gold) or "27'NOV" (Diamond)
   const formatClockDate = (date: Date) => {
     return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  };
+
+  const formatDiamondClockDate = (date: Date) => {
+    const day = date.getDate().toString().padStart(2, '0');
+    const month = date.toLocaleDateString('en-US', { month: 'short' }).toUpperCase();
+    return `${day}’${month}`;
+  };
+
+  const formatDiamondValidTill = (validTo: string): { dayMonth: string; year: string | null } => {
+    const parsed = parseValidityDate(validTo);
+    if (!parsed) {
+      return { dayMonth: validTo, year: null };
+    }
+    const day = parsed.getDate().toString();
+    const month = parsed.toLocaleDateString('en-US', { month: 'short' }).toUpperCase();
+    const year = parsed.getFullYear().toString();
+    return { dayMonth: `${day} ${month}’`, year };
   };
 
   // Format time matching "16:24:48"
@@ -543,10 +744,13 @@ export default function PassCard({
     });
   };
 
+  const isDiamond = pass.type === 'Diamond' || pass.amount === 2000;
+  const diamondValidParts = useMemo(() => formatDiamondValidTill(pass.validTo), [pass.validTo]);
+
   const qrPayload = useMemo(
     () =>
-      `MTC-PASS|NO:${pass.passNo}|NAME:${pass.name}|TYPE:${pass.type}|AMT:INR${pass.amount}|VALID:${pass.validTo}|STATUS:${validityInfo.isActive ? 'ACTIVE' : 'EXPIRED'}`,
-    [pass.passNo, pass.name, pass.type, pass.amount, pass.validTo, validityInfo.isActive]
+      `MTC-PASS|TIER:${isDiamond ? 'DIAMOND-AC-ALL-BUS' : 'GOLD-NON-AC'}|NO:${pass.passNo}|NAME:${pass.name}|TYPE:${pass.type}|AMT:INR${pass.amount}|VALID:${pass.validTo}|STATUS:${validityInfo.isActive ? 'ACTIVE' : 'EXPIRED'}`,
+    [isDiamond, pass.passNo, pass.name, pass.type, pass.amount, pass.validTo, validityInfo.isActive]
   );
 
   const handleCopyPassNo = () => {
@@ -581,75 +785,111 @@ export default function PassCard({
         </div>
       )}
 
-      {/* === REALISTIC METALLIC GOLD MTC MONTHLY PASS === */}
+      {/* === REALISTIC METALLIC GOLD (₹1000) OR DIAMOND GLITTER (₹2000) MTC MONTHLY PASS === */}
       <div
-        id="gold-card-body"
+        id={isDiamond ? 'diamond-card-body' : 'gold-card-body'}
         onPointerMove={handleCardPointerMove}
         onPointerLeave={resetCardTilt}
         onPointerCancel={resetCardTilt}
-        className="relative w-full max-w-[388px] aspect-[1/1.57] rounded-[30px] p-[3px] shadow-[0_26px_54px_-14px_rgba(145,104,8,0.58)] transition-transform duration-200 ease-out will-change-transform"
+        className={`relative w-full max-w-[388px] aspect-[1/1.57] rounded-[30px] transition-transform duration-200 ease-out will-change-transform ${
+          isDiamond
+            ? 'p-[2px] shadow-[0_26px_54px_-14px_rgba(148,163,184,0.48)]'
+            : 'p-[3px] shadow-[0_26px_54px_-14px_rgba(145,104,8,0.58)]'
+        }`}
         style={{
-          background:
-            'linear-gradient(145deg, #fff6c9 0%, #dfc05a 18%, #7a5808 52%, #f4dc82 82%, #8b6509 100%)',
+          background: isDiamond
+            ? 'linear-gradient(145deg, #f3e2b2 0%, #c4b383 28%, #736b59 54%, #ede1bc 82%, #978a70 100%)'
+            : 'linear-gradient(145deg, #fff6c9 0%, #dfc05a 18%, #7a5808 52%, #f4dc82 82%, #8b6509 100%)',
           transform: `perspective(1000px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`,
         }}
       >
-        {/* Inner brushed gold metallic plate */}
+        {/* Inner brushed metallic plate */}
         <div
-          className="relative w-full h-full rounded-[27px] px-4 pt-3.5 pb-2.5 flex flex-col justify-between overflow-hidden"
+          className="relative w-full h-full rounded-[28px] px-4 pt-3.5 pb-2.5 flex flex-col justify-between overflow-hidden"
           style={{
-            background:
-              'linear-gradient(162deg, #f3e094 0%, #d2b253 28%, #b89432 58%, #dac06a 82%, #b59236 100%)',
+            background: isDiamond
+              ? 'radial-gradient(circle at 14% 18%, #dce2ea 0%, transparent 40%), radial-gradient(circle at 86% 24%, #cfd6e0 0%, transparent 38%), radial-gradient(circle at 20% 82%, #c9d1dc 0%, transparent 42%), linear-gradient(155deg, #cfd6df 0%, #9fa7b3 32%, #8a93a0 56%, #bec5cf 80%, #959eab 100%)'
+              : 'linear-gradient(162deg, #f3e094 0%, #d2b253 28%, #b89432 58%, #dac06a 82%, #b59236 100%)',
           }}
         >
-          {/* Etched Chennai transit blueprint watermark */}
-          <GoldPlateWatermarkSvg />
+          {/* Etched Chennai transit blueprint / glitter watermark */}
+          {isDiamond ? <DiamondPlateWatermarkSvg /> : <GoldPlateWatermarkSvg />}
 
           {/* Interactive foil sheen spotlight */}
           <div
             aria-hidden="true"
             className="absolute inset-0 pointer-events-none transition-opacity duration-300"
             style={{
-              background: `radial-gradient(circle at ${tilt.gx}% ${tilt.gy}%, rgba(255,252,222,0.42) 0%, rgba(255,244,185,0.12) 28%, rgba(255,255,255,0) 58%)`,
+              background: isDiamond
+                ? `radial-gradient(circle at ${tilt.gx}% ${tilt.gy}%, rgba(255,255,255,0.44) 0%, rgba(241,245,249,0.14) 30%, rgba(255,255,255,0) 60%)`
+                : `radial-gradient(circle at ${tilt.gx}% ${tilt.gy}%, rgba(255,252,222,0.42) 0%, rgba(255,244,185,0.12) 28%, rgba(255,255,255,0) 58%)`,
             }}
           />
 
           {/* Ambient soft foil shimmer sweep */}
           <div
             aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-r from-transparent via-white/14 to-transparent -translate-x-full animate-[shimmer_6s_infinite] pointer-events-none"
+            className={`absolute inset-0 bg-gradient-to-r from-transparent ${
+              isDiamond ? 'via-white/24' : 'via-white/14'
+            } to-transparent -translate-x-full animate-[shimmer_6s_infinite] pointer-events-none`}
           />
 
           {/* Crisp inner top-left metallic highlight edge */}
           <div
             aria-hidden="true"
-            className="absolute inset-[1px] rounded-[26px] border border-white/35 pointer-events-none"
+            className={`absolute inset-[1px] rounded-[27px] border ${
+              isDiamond ? 'border-white/55' : 'border-white/35'
+            } pointer-events-none`}
           />
 
-          {/* === TOP HEADER: MTC Ribbon Crest + Engraved PASS NO + Tamil Title === */}
+          {/* === TOP HEADER === */}
           <div
             className="relative z-10 w-full flex flex-col items-center justify-center pt-0.5 min-h-[58px]"
             id="pass-header-section"
           >
-            <div className="absolute left-0 top-[-2px]" id="mtc-logo-outer">
-              <MtcRibbonSealSvg />
-            </div>
+            {!isDiamond && (
+              <div className="absolute left-0 top-[-2px]" id="mtc-logo-outer">
+                <MtcRibbonSealSvg />
+              </div>
+            )}
 
-            <div className="text-center pl-8 pr-2">
+            <div className={`text-center ${isDiamond ? 'px-2' : 'pl-8 pr-2'}`}>
               <h3
                 id="pass-number-text"
-                className="font-mono font-extrabold text-[17px] tracking-[0.1em] leading-none text-[#e7cf7b] uppercase tabular-nums"
-                style={{
-                  WebkitTextStroke: '0.8px #4a3404',
-                  textShadow: '0 1px 0 rgba(255,251,218,0.65), 0 -0.5px 0 rgba(56,38,0,0.45)',
-                }}
+                className={`font-mono font-extrabold leading-none uppercase tabular-nums ${
+                  isDiamond
+                    ? 'text-[19px] font-black tracking-[0.08em] text-[#f8fafc]'
+                    : 'text-[17px] tracking-[0.1em] text-[#e7cf7b]'
+                }`}
+                style={
+                  isDiamond
+                    ? {
+                        WebkitTextStroke: '1.15px #262c36',
+                        paintOrder: 'stroke fill',
+                        textShadow: '0 1px 2px rgba(15,23,42,0.38)',
+                      }
+                    : {
+                        WebkitTextStroke: '0.8px #4a3404',
+                        textShadow: '0 1px 0 rgba(255,251,218,0.65), 0 -0.5px 0 rgba(56,38,0,0.45)',
+                      }
+                }
               >
                 PASS NO {pass.passNo}
               </h3>
 
               <p
-                className="text-[11px] font-bold text-[#1f1907] mt-1.5 leading-[1.35] text-center"
-                style={{ fontFamily: "'Noto Sans Tamil', system-ui, sans-serif" }}
+                className={`font-bold mt-1.5 leading-[1.35] text-center ${
+                  isDiamond ? 'text-[11.5px] font-extrabold text-[#141820]' : 'text-[11px] text-[#1f1907]'
+                }`}
+                style={{
+                  fontFamily: "'Noto Sans Tamil', system-ui, sans-serif",
+                  ...(isDiamond
+                    ? {
+                        WebkitTextStroke: '2.4px rgba(255,255,255,0.72)',
+                        paintOrder: 'stroke fill',
+                      }
+                    : {}),
+                }}
               >
                 விருப்பம் போல் பயணம் செய்யும்
                 <br />
@@ -658,26 +898,35 @@ export default function PassCard({
             </div>
           </div>
 
-          {/* === MIDDLE: White Arch Capsule + Peeking Embossed Monthly Pass Stamp === */}
-          <div className="relative z-10 w-full flex items-center justify-center my-auto pt-1 pb-2">
-            {/* Right-edge embossed gold stamp peeking behind the white capsule */}
-            <div
-              className="absolute right-[12px] top-[28px] z-0 rotate-[12deg] pointer-events-none"
-              id="pass-golden-seal"
-            >
-              <MonthlyPassStampSvg amount={pass.amount} />
-            </div>
+          {/* === MIDDLE: White Arch Capsule + Optional Peeking Stamp (Gold Pass) === */}
+          <div className="relative z-10 w-full flex items-center justify-center my-auto pt-1 pb-1.5">
+            {!isDiamond && (
+              <div
+                className="absolute right-[12px] top-[28px] z-0 rotate-[12deg] pointer-events-none"
+                id="pass-golden-seal"
+              >
+                <MonthlyPassStampSvg amount={pass.amount} />
+              </div>
+            )}
 
             {/* Clean White Capsule Card */}
             <div
               id="pass-white-inner-card"
-              className="relative z-10 bg-white w-[56%] max-w-[196px] rounded-[56px] px-4 pt-5 pb-6 shadow-[0_10px_24px_rgba(88,61,0,0.22)] border border-[#fff9df] flex flex-col items-center text-center"
+              className={`relative z-10 bg-white flex flex-col items-center text-center ${
+                isDiamond
+                  ? 'w-[55%] max-w-[198px] rounded-[68px] px-4 pt-5 pb-6 shadow-[0_12px_30px_rgba(15,23,42,0.2)] border border-white'
+                  : 'w-[56%] max-w-[196px] rounded-[56px] px-4 pt-5 pb-6 shadow-[0_10px_24px_rgba(88,61,0,0.22)] border border-[#fff9df]'
+              }`}
             >
               {/* Selfie Photo: single tap zooms, double tap asks to change */}
               <button
                 type="button"
                 onClick={handlePhotoTap}
-                className="relative w-[112px] h-[112px] rounded-[26px] overflow-hidden shadow-[0_6px_16px_rgba(15,23,42,0.16)] bg-slate-100 flex items-center justify-center group flex-shrink-0 cursor-pointer hover:scale-[1.03] active:scale-95 transition-transform outline-none"
+                className={`relative overflow-hidden shadow-[0_6px_16px_rgba(15,23,42,0.16)] bg-slate-100 flex items-center justify-center group flex-shrink-0 cursor-pointer hover:scale-[1.03] active:scale-95 transition-transform outline-none ${
+                  isDiamond
+                    ? 'w-[112px] h-[126px] rounded-[24px]'
+                    : 'w-[112px] h-[112px] rounded-[26px]'
+                }`}
                 title="Tap to zoom photo, double tap to change selfie"
               >
                 {pass.photoUrl ? (
@@ -703,7 +952,7 @@ export default function PassCard({
 
                 {/* Subtle hover hint */}
                 <div className="absolute inset-0 bg-black/35 opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center gap-0.5 transition-opacity">
-                  <Camera className="w-4 h-4 text-amber-300" />
+                  <Camera className={`w-4 h-4 ${isDiamond ? 'text-slate-100' : 'text-amber-300'}`} />
                   <span className="text-[6.5px] text-white font-bold uppercase tracking-wider leading-tight px-1">
                     Tap: Zoom
                     <br />
@@ -714,71 +963,112 @@ export default function PassCard({
 
               {/* Fare Price */}
               <div className="mt-4" id="pass-amount-display">
-                <span className="text-[28px] font-bold text-[#1d2028] tracking-tight tabular-nums leading-none">
+                <span
+                  className={`font-bold text-[#1d2028] tracking-tight tabular-nums leading-none ${
+                    isDiamond ? 'text-[30px] font-extrabold' : 'text-[28px]'
+                  }`}
+                >
                   ₹{pass.amount}
                 </span>
               </div>
 
               {/* Subtle Dashed Divider */}
-              <div className="w-full border-t border-dashed border-slate-200 my-3.5" />
+              <div
+                className={`w-full border-t my-3.5 ${
+                  isDiamond ? 'border-slate-100' : 'border-dashed border-slate-200'
+                }`}
+              />
 
               {/* Valid Till */}
               <div id="pass-valid-duration" className="pb-1">
-                <p className="text-[10.5px] font-semibold tracking-[0.2em] text-slate-400 uppercase leading-none">
+                <p className="text-[10.5px] font-semibold tracking-[0.22em] text-slate-400 uppercase leading-none">
                   VALID TILL
                 </p>
-                <p className="text-[20px] font-extrabold text-[#1d2028] mt-1.5 whitespace-nowrap tracking-tight tabular-nums leading-none">
-                  {pass.validTo}
-                </p>
+                {isDiamond && diamondValidParts.year ? (
+                  <div className="mt-2 leading-none">
+                    <p className="text-[23px] font-black text-[#181c24] tracking-wide uppercase tabular-nums leading-none">
+                      {diamondValidParts.dayMonth}
+                    </p>
+                    <p className="text-[13.5px] font-extrabold text-[#181c24] tracking-[0.16em] mt-1 tabular-nums leading-none">
+                      {diamondValidParts.year}
+                    </p>
+                  </div>
+                ) : (
+                  <p className="text-[20px] font-extrabold text-[#1d2028] mt-1.5 whitespace-nowrap tracking-tight tabular-nums leading-none">
+                    {pass.validTo}
+                  </p>
+                )}
               </div>
             </div>
           </div>
 
-          {/* === BOTTOM ROW: Live Clock | Signature + 3D MTC Wax Seal + Tilted "Pass Activated!" Sticker | Real QR === */}
-          <div className="relative z-10 w-full flex flex-col items-center pt-5">
+          {/* === BOTTOM ROW: Live Clock | Signature + 3D MTC Wax Seal (+ Sticker on Gold) | Real QR === */}
+          <div className="relative z-10 w-full flex flex-col items-center pt-3">
             <div className="relative w-full flex items-end justify-between gap-1.5 pb-1">
               {/* Left: Live Date & Clock White Pill */}
               <div
                 id="activation-clock-badge"
-                className="bg-white rounded-[16px] px-2.5 py-2 shadow-[0_4px_12px_rgba(74,52,0,0.18)] border border-white/80 flex flex-col items-center justify-center min-w-[88px] h-[54px] shrink-0"
+                className={`rounded-[16px] px-2.5 py-2 border flex flex-col items-center justify-center min-w-[92px] h-[54px] shrink-0 ${
+                  isDiamond
+                    ? 'bg-white/95 border-white shadow-[0_4px_14px_rgba(15,23,42,0.16)]'
+                    : 'bg-white border-white/80 shadow-[0_4px_12px_rgba(74,52,0,0.18)]'
+                }`}
               >
-                <span className="text-[11px] font-mono font-semibold text-slate-700 tracking-[0.02em] leading-none tabular-nums">
-                  {formatClockDate(liveTime)}
+                <span
+                  className={`font-mono font-semibold tracking-[0.04em] leading-none tabular-nums ${
+                    isDiamond ? 'text-[11.5px] font-bold text-[#1f2937]' : 'text-[11px] text-slate-700'
+                  }`}
+                >
+                  {isDiamond ? formatDiamondClockDate(liveTime) : formatClockDate(liveTime)}
                 </span>
-                <span className="text-[12.5px] font-mono font-bold text-[#14171f] tracking-[0.03em] mt-1.5 leading-none tabular-nums">
+                <span
+                  className={`font-mono font-bold text-[#14171f] tracking-[0.04em] mt-1.5 leading-none tabular-nums ${
+                    isDiamond ? 'text-[13px]' : 'text-[12.5px]'
+                  }`}
+                >
                   {formatTime(liveTime)}
                 </span>
               </div>
 
-              {/* Center: Officer Signature + 3D MTC Gold Wax Seal + Tilted "Pass Activated!" Sticker */}
+              {/* Center: Officer Signature + 3D MTC Wax Seal */}
               <div className="relative flex flex-col items-center justify-end shrink-0 w-[132px] h-[64px]">
-                {/* Handwritten signature above seal */}
-                <div className="absolute -top-[42px] left-1 z-0 pointer-events-none">
+                {/* Handwritten signature overlapping top-left of seal */}
+                <div
+                  className={`pointer-events-none ${
+                    isDiamond ? 'absolute -top-[26px] -left-1 z-20' : 'absolute -top-[42px] left-1 z-0'
+                  }`}
+                >
                   <OfficerSignatureSvg />
                 </div>
 
-                {/* 3D Molten Gold MTC Wax Seal peeking right behind the tilted blue sticker */}
+                {/* 3D Molten Gold or Silver MTC Wax Seal */}
                 <button
                   type="button"
                   onClick={handleSealTap}
                   title="Tap MTC Seal to verify pass authenticity"
-                  className={`absolute -top-[28px] left-1/2 -translate-x-1/2 z-10 cursor-pointer transition-transform duration-150 outline-none ${
-                    sealPressed ? 'scale-90' : 'hover:scale-105 active:scale-95'
-                  }`}
+                  className={`left-1/2 -translate-x-1/2 z-10 cursor-pointer transition-transform duration-150 outline-none ${
+                    isDiamond ? 'absolute -bottom-2' : 'absolute -top-[28px]'
+                  } ${sealPressed ? 'scale-90' : 'hover:scale-105 active:scale-95'}`}
                 >
-                  <WaxSealMtcSvg shimmerX={tilt.gx - 2} shimmerY={tilt.gy - 4} />
+                  <WaxSealMtcSvg
+                    shimmerX={tilt.gx - 2}
+                    shimmerY={tilt.gy - 4}
+                    variant={isDiamond ? 'silver' : 'gold'}
+                  />
                 </button>
 
-                {/* Exact tilted royal-blue "Pass Activated!" sticker with giant green "1" */}
-                <button
-                  type="button"
-                  id="activation-pill-badge"
-                  onClick={() => setIsQrZoomed(true)}
-                  title="Tap to open live pass verifier"
-                  className="relative z-20 -rotate-[4deg] -mb-0.5 cursor-pointer hover:scale-[1.04] active:scale-95 transition-transform outline-none"
-                >
-                  <PassActivatedStickerSvg isActive={validityInfo.isActive} />
-                </button>
+                {/* Gold Pass: Tilted royal-blue "Pass Activated!" sticker */}
+                {!isDiamond && (
+                  <button
+                    type="button"
+                    id="activation-pill-badge"
+                    onClick={() => setIsQrZoomed(true)}
+                    title="Tap to open live pass verifier"
+                    className="relative z-20 -rotate-[4deg] -mb-0.5 cursor-pointer hover:scale-[1.04] active:scale-95 transition-transform outline-none"
+                  >
+                    <PassActivatedStickerSvg isActive={validityInfo.isActive} />
+                  </button>
+                )}
               </div>
 
               {/* Right: Real Offline Scannable Vector QR Code */}
@@ -787,14 +1077,18 @@ export default function PassCard({
                 id="validation-matrix-badge"
                 onClick={() => setIsQrZoomed(true)}
                 title="Tap to open scannable QR verifier"
-                className="bg-[#f3ecd8] rounded-[16px] p-1.5 shadow-[0_4px_12px_rgba(74,52,0,0.18)] border border-white/60 w-[62px] h-[62px] flex items-center justify-center shrink-0 hover:scale-105 active:scale-95 transition-transform cursor-pointer overflow-hidden"
+                className={`${
+                  isDiamond
+                    ? 'bg-white/84 shadow-[0_4px_14px_rgba(15,23,42,0.16)] border border-white/85'
+                    : 'bg-[#f3ecd8] shadow-[0_4px_12px_rgba(74,52,0,0.18)] border border-white/60'
+                } rounded-[16px] p-1.5 w-[64px] h-[64px] flex items-center justify-center shrink-0 hover:scale-105 active:scale-95 transition-transform cursor-pointer overflow-hidden`}
               >
                 <QRCodeSVG
                   value={qrPayload}
-                  size={50}
+                  size={52}
                   level="M"
-                  bgColor="#f3ecd8"
-                  fgColor="#171717"
+                  bgColor={isDiamond ? '#f4f6f8' : '#f3ecd8'}
+                  fgColor="#111827"
                   className="w-full h-full"
                 />
               </button>
@@ -804,7 +1098,19 @@ export default function PassCard({
             <button
               type="button"
               onClick={() => setShowTermsModal(true)}
-              className="mt-1.5 text-[10.5px] font-bold text-[#3f2c04] underline underline-offset-2 hover:text-[#1f1500] cursor-pointer active:scale-95 transition-transform"
+              style={
+                isDiamond
+                  ? {
+                      WebkitTextStroke: '2px rgba(255,255,255,0.45)',
+                      paintOrder: 'stroke fill',
+                    }
+                  : undefined
+              }
+              className={`mt-1.5 text-[11px] font-extrabold underline underline-offset-2 cursor-pointer active:scale-95 transition-transform ${
+                isDiamond
+                  ? 'text-[#111827] hover:text-black'
+                  : 'text-[#3f2c04] hover:text-[#1f1500]'
+              }`}
             >
               Terms &amp; Conditions
             </button>
@@ -828,7 +1134,9 @@ export default function PassCard({
         id="official-mtc-broadcast"
       >
         {validityInfo.isActive
-          ? '*MTC Guidelines - Pass Users do not have to enter OTP to validate.'
+          ? isDiamond
+            ? '*Diamond Pass (₹2000) — Valid on AC & all MTC buses without OTP.'
+            : '*MTC Guidelines - Pass Users do not have to enter OTP to validate.'
           : '*Pass Expired - Tap Renew above to activate your monthly pass.'}
       </p>
 
@@ -957,7 +1265,9 @@ export default function PassCard({
                 <div className="flex justify-between items-center">
                   <span className="text-slate-500 font-medium">Pass Type</span>
                   <span className="text-[#0052cc] font-bold">
-                    {pass.type} Monthly · ₹{pass.amount}
+                    {isDiamond
+                      ? `Diamond Pass (AC & All Buses) · ₹${pass.amount}`
+                      : `${pass.type} Gold Pass (Non-AC) · ₹${pass.amount}`}
                   </span>
                 </div>
                 <div className="flex justify-between items-center">
@@ -1006,7 +1316,7 @@ export default function PassCard({
             >
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-[#111c38]">
-                  <FileText className="w-5 h-5 text-[#8c6603]" />
+                  <FileText className={`w-5 h-5 ${isDiamond ? 'text-slate-600' : 'text-[#8c6603]'}`} />
                   <h3 className="text-base font-extrabold">Terms &amp; Conditions</h3>
                 </div>
                 <button
@@ -1022,7 +1332,11 @@ export default function PassCard({
               <ol className="space-y-2.5 text-xs text-slate-600 leading-relaxed list-decimal pl-4">
                 <li>This MTC monthly pass is strictly non-transferable and tied to the pass holder photo.</li>
                 <li>Present the active live pass clock, 3D MTC seal, and scannable QR on conductor request.</li>
-                <li>Valid within Metropolitan Transport Corporation (Chennai) limits until the printed Valid Till date.</li>
+                <li>
+                  {isDiamond
+                    ? 'Diamond Pass (₹2000) is valid across all AC Volvo, Electric AC, Deluxe, Express, and Ordinary MTC buses until the printed Valid Till date.'
+                    : 'Gold Pass (₹1000) is valid across Ordinary, Express, and Deluxe (Non-AC) MTC city buses until the printed Valid Till date.'}
+                </li>
                 <li>Carry a valid Government-issued photo ID when requested during inspection.</li>
               </ol>
 

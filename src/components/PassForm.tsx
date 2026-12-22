@@ -27,14 +27,16 @@ export default function PassForm({ pass, onUpdate, onClose }: PassFormProps) {
   // Automatically adjust price depending on pass type
   const handleTypeChange = (selectedType: MtcPassType) => {
     setType(selectedType);
-    if (selectedType === 'Student') {
+    if (selectedType === 'Diamond') {
+      setAmount(2000);
+    } else if (selectedType === 'Student') {
       setAmount(500);
     } else if (selectedType === 'AC') {
       setAmount(1500);
     } else if (selectedType === 'Senior') {
       setAmount(300);
     } else {
-      setAmount(1000); // General
+      setAmount(1000); // General (Gold Pass)
     }
   };
 
@@ -117,20 +119,22 @@ export default function PassForm({ pass, onUpdate, onClose }: PassFormProps) {
         <div>
           <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">Pass Classification</label>
           <div className="grid grid-cols-2 gap-2">
-            {(['General', 'Student', 'AC', 'Senior'] as MtcPassType[]).map((t) => (
+            {(['General', 'Diamond', 'Student', 'AC', 'Senior'] as MtcPassType[]).map((t) => (
               <button
                 key={t}
                 type="button"
                 onClick={() => handleTypeChange(t)}
-                className={`py-2.5 px-3 rounded-xl border text-sm font-semibold transition-all flex items-center justify-between ${
+                className={`py-2.5 px-3 rounded-xl border text-sm font-semibold transition-all flex items-center justify-between cursor-pointer ${
                   type === t 
-                    ? 'bg-amber-500/10 border-amber-500 text-amber-400' 
+                    ? t === 'Diamond'
+                      ? 'bg-slate-200/15 border-slate-300 text-white'
+                      : 'bg-amber-500/10 border-amber-500 text-amber-400'
                     : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
-                }`}
+                } ${t === 'Diamond' ? 'col-span-2' : ''}`}
               >
-                <span>{t}</span>
+                <span>{t === 'Diamond' ? 'Diamond (AC & All Buses)' : t}</span>
                 <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">
-                  {t === 'Student' ? '₹500' : t === 'AC' ? '₹1500' : t === 'Senior' ? '₹300' : '₹1000'}
+                  {t === 'Diamond' ? '₹2000' : t === 'Student' ? '₹500' : t === 'AC' ? '₹1500' : t === 'Senior' ? '₹300' : '₹1000'}
                 </span>
               </button>
             ))}

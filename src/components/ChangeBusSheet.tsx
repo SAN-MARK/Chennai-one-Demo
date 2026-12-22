@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useDeferredValue, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import { ArrowLeft, ArrowUpDown, IndianRupee, Search, X } from 'lucide-react';
 import {
@@ -18,7 +18,7 @@ import {
 } from '../data/mtcRoutes';
 
 const ALL_TIERS: ServiceTier[] = ['Normal', 'Express', 'Deluxe', 'AC', 'Premium AC'];
-const PAGE_SIZE = 80;
+const PAGE_SIZE = 30;
 
 type SheetFilter = RouteCategory | 'all';
 
@@ -50,11 +50,12 @@ export default function ChangeBusSheet({
   onClose,
 }: ChangeBusSheetProps) {
   const [query, setQuery] = useState('');
+  const deferredQuery = useDeferredValue(query);
   const [activeTab, setActiveTab] = useState<SheetFilter>('pinned');
   const [visibleLimit, setVisibleLimit] = useState<number>(PAGE_SIZE);
   const [showFareChart, setShowFareChart] = useState(false);
 
-  const normalizedQuery = query.trim().toLowerCase();
+  const normalizedQuery = deferredQuery.trim().toLowerCase();
 
   const filteredPinned = useMemo(() => {
     if (activeTab !== 'pinned' && activeTab !== 'all' && !normalizedQuery) return [];
@@ -111,17 +112,17 @@ export default function ChangeBusSheet({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      transition={{ duration: 0.18 }}
+      transition={{ duration: 0.14 }}
       onClick={onClose}
-      className="absolute inset-0 z-50 bg-slate-900/45 backdrop-blur-[2px] flex flex-col justify-end"
+      className="absolute inset-0 z-50 bg-slate-900/55 flex flex-col justify-end"
     >
       <motion.div
-        initial={{ y: '100%' }}
-        animate={{ y: 0 }}
-        exit={{ y: '100%' }}
-        transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+        initial={{ y: 40, opacity: 0.85 }}
+        animate={{ y: 0, opacity: 1 }}
+        exit={{ y: 40, opacity: 0 }}
+        transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
         onClick={(e) => e.stopPropagation()}
-        className="bg-white rounded-t-[28px] h-[88%] flex flex-col shadow-2xl overflow-hidden"
+        className="bg-white rounded-t-[28px] h-[88%] flex flex-col shadow-2xl overflow-hidden will-change-transform"
       >
         {/* Grab handle */}
         <div className="w-10 h-1 bg-slate-300 rounded-full mx-auto mt-2.5 mb-1 shrink-0" />
@@ -445,6 +446,7 @@ export default function ChangeBusSheet({
                     return (
                       <div
                         key={route.id}
+                        style={{ contentVisibility: 'auto', containIntrinsicSize: '74px' }}
                         className="py-3 flex items-center justify-between gap-2.5"
                       >
                         <button

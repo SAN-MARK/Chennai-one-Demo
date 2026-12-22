@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
+import { QRCodeSVG } from 'qrcode.react';
 import { X, Copy, Check, Bus, Info, User } from 'lucide-react';
 import { Bus3DIcon } from './TransitIllustrations';
 import { TicketItem } from './TicketSimulator';
@@ -143,15 +144,16 @@ export default function DigitalTicketModal({ ticket, onClose }: DigitalTicketMod
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="absolute inset-0 z-50 bg-slate-900/55 backdrop-blur-[2px] flex flex-col justify-end select-none font-sans"
+      transition={{ duration: 0.14 }}
+      className="absolute inset-0 z-50 bg-slate-900/60 flex flex-col justify-end select-none font-sans"
     >
       {/* White rounded ticket sheet with subtle top center notch */}
       <motion.div
-        initial={{ y: '100%' }}
-        animate={{ y: 0 }}
-        exit={{ y: '100%' }}
-        transition={{ type: 'spring', damping: 28, stiffness: 300 }}
-        className="relative bg-white w-full h-[94%] rounded-t-[32px] shadow-2xl overflow-hidden flex flex-col"
+        initial={{ y: 40, opacity: 0.9 }}
+        animate={{ y: 0, opacity: 1 }}
+        exit={{ y: 40, opacity: 0 }}
+        transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+        className="relative bg-white w-full h-[94%] rounded-t-[32px] shadow-2xl overflow-hidden flex flex-col will-change-transform"
       >
         {/* Top subtle center V-notch decoration matching the ticket screenshot */}
         <div
@@ -273,12 +275,12 @@ export default function DigitalTicketModal({ ticket, onClose }: DigitalTicketMod
             {qrFailed ? (
               <FallbackQrSvg />
             ) : (
-              <img
-                src={`https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=0&data=${qrPayload}`}
-                alt="MTC Ticket QR Code"
-                onError={() => setQrFailed(true)}
-                className="w-full h-full object-contain"
-                referrerPolicy="no-referrer"
+              <QRCodeSVG
+                value={qrPayload}
+                size={200}
+                level="M"
+                bgColor="#FFFFFF"
+                fgColor="#0F172A"
               />
             )}
             {/* Center crisp white rounded badge with stylized "1" */}

@@ -1,4 +1,4 @@
-export type MtcPassType = 'General' | 'Student' | 'AC' | 'Senior';
+export type MtcPassType = 'General' | 'Diamond' | 'Student' | 'AC' | 'Senior';
 
 export interface MtcPass {
   id: string;

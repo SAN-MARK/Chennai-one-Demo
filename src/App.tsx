@@ -184,6 +184,7 @@ export default function App() {
   const [showHelp, setShowHelp] = useState(false);
   const [showScanner, setShowScanner] = useState(false);
   const [showRenewDialog, setShowRenewDialog] = useState(false);
+  const [renewAmount, setRenewAmount] = useState<1000 | 2000>(1000);
   const [renewDate, setRenewDate] = useState('01/09/2026');
   const [renewPhotoUrl, setRenewPhotoUrl] = useState('');
   const [renewError, setRenewError] = useState<string | null>(null);
@@ -191,7 +192,7 @@ export default function App() {
   // e-Wallet states
   const [walletBalance, setWalletBalance] = useState<number>(() => {
     const saved = localStorage.getItem('findback_wallet_balance');
-    return saved ? parseFloat(saved) : 1500;
+    return saved ? parseFloat(saved) : 2500;
   });
 
   const [walletTransactions, setWalletTransactions] = useState<WalletTransaction[]>(() => {
@@ -207,7 +208,7 @@ export default function App() {
       {
         id: 'tx-initial',
         type: 'Top Up',
-        amount: 1500,
+        amount: 2500,
         timestamp: new Date().toLocaleDateString('en-IN') + ' ' + new Date().toLocaleTimeString('en-IN', { hour12: false }),
         description: 'Welcome Bonus Credited'
       }
@@ -231,6 +232,7 @@ export default function App() {
   const [showRenewalBanner, setShowRenewalBanner] = useState(false);
 
   const handleRenewPass = () => {
+    setRenewAmount(pass.type === 'Diamond' || pass.amount === 2000 ? 2000 : 1000);
     setRenewDate(pass.validTo || '01/09/2026');
     setRenewPhotoUrl(pass.photoUrl || '');
     setRenewError(null);
@@ -576,12 +578,17 @@ export default function App() {
                           </div>
                         </div>
 
-                        {/* Active Bus route indicator pill */}
-                        <div className="self-start mb-4" id="mtc-pill-active-route">
+                        {/* Active Bus route indicator pill + pass coverage */}
+                        <div className="self-start mb-4 flex items-center gap-3" id="mtc-pill-active-route">
                           <div className="flex items-center gap-1.5 bg-white text-black px-3.5 py-1.5 rounded-full font-bold text-xs shadow-sm">
                             <Bus className="w-3.5 h-3.5 text-black fill-current" />
                             <span>Bus(1/1)</span>
                           </div>
+                          <span className="text-xs font-semibold text-slate-300">
+                            {pass.type === 'Diamond' || pass.amount === 2000
+                              ? 'Diamond Pass · AC & All Buses'
+                              : 'Gold Pass · Non-AC Buses'}
+                          </span>
                         </div>
 
                         {/* THE CLASSIC MTC BUS PASS CARD WITH LIVE TIME, HOLOGRAM & PHOTO */}
@@ -808,6 +815,62 @@ export default function App() {
                           </div>
 
                           <div className="border-t border-slate-800 pt-3 space-y-3.5">
+                            {/* Pass Tier Choice: ₹1000 Gold Pass vs ₹2000 Diamond Pass */}
+                            <div className="space-y-2">
+                              <label className="block text-[11px] uppercase font-bold text-slate-300 tracking-wider">
+                                Select Pass Plan
+                              </label>
+                              <div className="grid grid-cols-2 gap-2.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setRenewAmount(1000);
+                                    setRenewError(null);
+                                  }}
+                                  className={`p-3 rounded-2xl border text-left transition-all cursor-pointer active:scale-[0.98] ${
+                                    renewAmount === 1000
+                                      ? 'bg-amber-500/15 border-amber-400 text-white shadow-sm'
+                                      : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700'
+                                  }`}
+                                >
+                                  <div className="flex items-center justify-between gap-1">
+                                    <span className="text-sm font-black tabular-nums text-amber-300">₹1000</span>
+                                    <span className="text-[10px] font-bold uppercase tracking-wide text-amber-200/80">
+                                      Default
+                                    </span>
+                                  </div>
+                                  <p className="text-xs font-bold text-white mt-1">Gold Pass</p>
+                                  <p className="text-[10px] text-slate-400 leading-snug mt-0.5">
+                                    Ordinary, Express &amp; Deluxe (Non-AC)
+                                  </p>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setRenewAmount(2000);
+                                    setRenewError(null);
+                                  }}
+                                  className={`p-3 rounded-2xl border text-left transition-all cursor-pointer active:scale-[0.98] ${
+                                    renewAmount === 2000
+                                      ? 'bg-slate-200/15 border-slate-200 text-white shadow-sm'
+                                      : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700'
+                                  }`}
+                                >
+                                  <div className="flex items-center justify-between gap-1">
+                                    <span className="text-sm font-black tabular-nums text-slate-100">₹2000</span>
+                                    <span className="text-[10px] font-bold uppercase tracking-wide text-sky-300">
+                                      All Bus
+                                    </span>
+                                  </div>
+                                  <p className="text-xs font-bold text-white mt-1">Diamond Pass</p>
+                                  <p className="text-[10px] text-slate-300 leading-snug mt-0.5">
+                                    AC Volvo, e-Bus &amp; All MTC Buses
+                                  </p>
+                                </button>
+                              </div>
+                            </div>
+
                             <p className="text-[11px] text-slate-400 leading-relaxed font-medium">
                               Select or type your customized validity date and upload your confirmation photo to activate the pass.
                             </p>
@@ -846,6 +909,7 @@ export default function App() {
                               {/* Quick Date Presets */}
                               <div className="flex flex-wrap gap-1.5 pt-1">
                                 <button
+                                  type="button"
                                   onClick={() => {
                                     const d = new Date();
                                     d.setMonth(d.getMonth() + 1);
@@ -857,6 +921,7 @@ export default function App() {
                                   +1 Month
                                 </button>
                                 <button
+                                  type="button"
                                   onClick={() => {
                                     const d = new Date();
                                     d.setMonth(d.getMonth() + 3);
@@ -868,6 +933,7 @@ export default function App() {
                                   +3 Months
                                 </button>
                                 <button
+                                  type="button"
                                   onClick={() => {
                                     const d = new Date();
                                     d.setFullYear(d.getFullYear() + 1);
@@ -924,7 +990,7 @@ export default function App() {
                                         <CheckCircle2 className="w-3 h-3 text-emerald-400" /> PHOTO CONFIRMED
                                       </span>
                                       <button 
-                                        type="button" 
+                                        type="button"
                                         onClick={() => setRenewPhotoUrl('')}
                                         className="text-[10px] text-red-400 hover:text-red-300 font-bold underline cursor-pointer block"
                                       >
@@ -962,46 +1028,75 @@ export default function App() {
                           </div>
 
                           {renewError && (
-                            <div className="bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs p-3 rounded-xl space-y-1.5 font-sans">
-                              <p className="font-bold flex items-center gap-1"><AlertCircle className="w-3.5 h-3.5 text-rose-400" /> Payment Failed</p>
+                            <div className="bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs p-3 rounded-xl space-y-2 font-sans">
+                              <p className="font-bold flex items-center gap-1"><AlertCircle className="w-3.5 h-3.5 text-rose-400" /> Insufficient Wallet Balance</p>
                               <p className="text-[10.5px] leading-relaxed text-slate-300">{renewError}</p>
-                              <button
-                                onClick={() => {
-                                  setShowRenewDialog(false);
-                                  setActiveTab('wallet');
-                                }}
-                                className="text-xs text-amber-400 hover:underline font-bold block pt-1"
-                              >
-                                Go to Wallet Tab to Top Up ➔
-                              </button>
+                              <div className="flex flex-wrap items-center gap-3 pt-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const shortfall = Math.max(1000, renewAmount - walletBalance);
+                                    setWalletBalance(prev => prev + shortfall);
+                                    const topUpTx: WalletTransaction = {
+                                      id: 'tx-' + Date.now(),
+                                      type: 'Top Up',
+                                      amount: shortfall,
+                                      timestamp: new Date().toLocaleDateString('en-IN') + ' ' + new Date().toLocaleTimeString('en-IN', { hour12: false }),
+                                      description: 'Instant Wallet Top Up'
+                                    };
+                                    setWalletTransactions(prev => [...prev, topUpTx]);
+                                    setRenewError(null);
+                                  }}
+                                  className="text-xs text-emerald-400 hover:underline font-bold cursor-pointer"
+                                >
+                                  + Quick Top Up ₹{Math.max(1000, renewAmount - walletBalance)}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setShowRenewDialog(false);
+                                    setActiveTab('wallet');
+                                  }}
+                                  className="text-xs text-amber-400 hover:underline font-bold cursor-pointer"
+                                >
+                                  Open Wallet Tab ➔
+                                </button>
+                              </div>
                             </div>
                           )}
 
                           {/* Final Action Button */}
                           <div className="pt-2">
                             <button
+                              type="button"
                               onClick={() => {
-                                if (walletBalance < pass.amount) {
-                                  setRenewError(`Your e-wallet balance (₹${walletBalance}) is insufficient for this ₹${pass.amount} renewal. please top up.`);
+                                if (walletBalance < renewAmount) {
+                                  setRenewError(`Your e-wallet balance (₹${walletBalance}) is insufficient for this ₹${renewAmount} ${renewAmount === 2000 ? 'Diamond Pass' : 'Gold Pass'} renewal.`);
                                   return;
                                 }
 
-                                // Deduct balance
-                                setWalletBalance(prev => prev - pass.amount);
+                                // Deduct selected plan amount (₹1000 Gold or ₹2000 Diamond)
+                                setWalletBalance(prev => prev - renewAmount);
+
+                                const nextType = renewAmount === 2000 ? 'Diamond' : 'General';
 
                                 // Create Wallet ledger entry
                                 const newTx: WalletTransaction = {
                                   id: 'tx-' + Date.now(),
                                   type: 'Deduction',
-                                  amount: pass.amount,
+                                  amount: renewAmount,
                                   timestamp: new Date().toLocaleDateString('en-IN') + ' ' + new Date().toLocaleTimeString('en-IN', { hour12: false }),
-                                  description: `Pass Renewal (${pass.type})`
+                                  description: renewAmount === 2000
+                                    ? 'Pass Renewal (Diamond Pass - AC & All Buses)'
+                                    : 'Pass Renewal (Gold Pass - ₹1000)'
                                 };
                                 setWalletTransactions(prev => [...prev, newTx]);
 
                                 const updated = {
                                   ...pass,
-                                  passNo: String(Math.floor(10000000 + Math.random() * 90000000)),
+                                  type: nextType as typeof pass.type,
+                                  amount: renewAmount,
+                                  passNo: String(Math.floor(100000 + Math.random() * 900000)),
                                   validTo: renewDate,
                                   photoUrl: renewPhotoUrl,
                                   activatedAt: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ' ' + new Date().toLocaleTimeString('en-US', { hour12: false }),
@@ -1014,9 +1109,15 @@ export default function App() {
                                   setShowRenewalBanner(false);
                                 }, 4000);
                               }}
-                              className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white text-sm font-bold uppercase tracking-wider shadow-lg active:scale-[0.98] transition-all cursor-pointer text-center"
+                              className={`w-full py-3.5 rounded-2xl text-white text-sm font-bold uppercase tracking-wider shadow-lg active:scale-[0.98] transition-all cursor-pointer text-center ${
+                                renewAmount === 2000
+                                  ? 'bg-gradient-to-r from-slate-600 via-slate-700 to-slate-800 hover:from-slate-500 hover:to-slate-700 border border-slate-400/40'
+                                  : 'bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500'
+                              }`}
                             >
-                              Renew & Activate Pass
+                              {renewAmount === 2000
+                                ? 'Activate ₹2000 Diamond Pass'
+                                : 'Activate ₹1000 Gold Pass'}
                             </button>
                           </div>
                         </motion.div>

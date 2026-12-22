@@ -4,7 +4,6 @@ import jsQR from 'jsqr';
 import {
   ArrowLeft,
   Bus,
-  Camera,
   ChevronDown,
   Delete,
   Minus,
@@ -76,6 +75,17 @@ const PREFIX_DEFAULTS: Record<string, { corridorId: PinnedCorridorId; busNumber:
   L: { corridorId: 'west-tambaram-mannivakkam', busNumber: '55x' },
 };
 
+// O(1) lookup index built once at module load instead of scanning 724 routes on every render
+const ROUTES_BY_NO_MAP = new Map<string, MtcCatalogRoute>();
+for (const r of ALL_MTC_ROUTES) {
+  const key = r.routeNo.trim().toUpperCase();
+  if (!ROUTES_BY_NO_MAP.has(key)) {
+    ROUTES_BY_NO_MAP.set(key, r);
+  }
+}
+
+const MAA2_DEFAULT_ROUTE = ROUTES_BY_NO_MAP.get('MAA2') || null;
+
 const getCorridorById = (id: PinnedCorridorId): PinnedCorridorOption =>
   PINNED_CORRIDORS.find((c) => c.id === id) || PINNED_CORRIDORS[1];
 
@@ -83,7 +93,7 @@ const formatTierLabel = (tier: ServiceTier): string =>
   tier === 'Normal' ? 'ORDINARY' : tier.toUpperCase();
 
 /** Small blue MTC OTP sticker badge ("****") matching frames 1–7 */
-const BlueOtpStickerSvg = () => (
+const BlueOtpStickerSvg = React.memo(() => (
   <svg viewBox="0 0 92 52" className="w-[82px] h-[46px] shrink-0" aria-hidden="true">
     <defs>
       <linearGradient id="otpCardGrad" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -102,10 +112,10 @@ const BlueOtpStickerSvg = () => (
       <text x="53" y="33">*</text>
     </g>
   </svg>
-);
+));
 
 /** Compact illustrated Thiruvalluvar emblem for the Thirukkural quote pill */
-const ThiruvalluvarAvatarSvg = () => (
+const ThiruvalluvarAvatarSvg = React.memo(() => (
   <svg viewBox="0 0 44 48" className="w-[34px] h-[38px] shrink-0" aria-hidden="true">
     <circle cx="22" cy="40" r="12" fill="#fff7ed" />
     <path d="M10 44 C10 31 15 26 22 26 C29 26 34 31 34 44 Z" fill="#f8fafc" stroke="#e2e8f0" strokeWidth="1" />
@@ -117,10 +127,10 @@ const ThiruvalluvarAvatarSvg = () => (
     <path d="M16 19 C16 26 22 29 22 29 C22 29 28 26 28 19 C26 22 18 22 16 19 Z" fill="#1f2937" />
     <line x1="18.5" y1="14" x2="25.5" y2="14" stroke="#ffffff" strokeWidth="1" />
   </svg>
-);
+));
 
 /** Peeking Red 3D MTC Bus illustration matching frames 8–9 */
-const RedBus3DIcon: React.FC<{ className?: string }> = ({ className = 'w-16 h-16' }) => (
+const RedBus3DIcon: React.FC<{ className?: string }> = React.memo(({ className = 'w-16 h-16' }) => (
   <svg viewBox="0 0 80 72" className={className} aria-hidden="true">
     <ellipse cx="44" cy="64" rx="28" ry="5" fill="rgba(17,24,39,0.12)" />
     <path
@@ -143,7 +153,7 @@ const RedBus3DIcon: React.FC<{ className?: string }> = ({ className = 'w-16 h-16
     <circle cx="54" cy="59" r="5.5" fill="#111827" />
     <circle cx="54" cy="59" r="2.2" fill="#9CA3AF" />
   </svg>
-);
+));
 
 export const QrScannerOverlay: React.FC<QrScannerOverlayProps> = ({
   initialMode = 'otp',
@@ -161,10 +171,9 @@ export const QrScannerOverlay: React.FC<QrScannerOverlayProps> = ({
   const [selectedCorridorId, setSelectedCorridorId] = useState<PinnedCorridorId>(
     'medavakkam-west-tambaram'
   );
-  const [selectedCatalogId, setSelectedCatalogId] = useState<string | null>(() => {
-    const maa2 = ALL_MTC_ROUTES.find((r) => r.routeNo.toUpperCase() === 'MAA2');
-    return maa2?.id || null;
-  });
+  const [selectedCatalogId, setSelectedCatalogId] = useState<string | null>(
+    () => MAA2_DEFAULT_ROUTE?.id || null
+  );
   const [selectedBus, setSelectedBus] = useState<string>('MAA2');
   const [serviceTier, setServiceTier] = useState<ServiceTier>('AC');
   const [selectedStages, setSelectedStages] = useState<number>(3);
@@ -194,15 +203,11 @@ export const QrScannerOverlay: React.FC<QrScannerOverlayProps> = ({
       ? getCatalogRouteById(selectedCatalogId) || null
       : null;
 
-  // Match catalog route by bus number even when in pinned mode so Stop Search always has full stop lists
+  // O(1) lookup for companion catalog route
   const companionCatalogRoute = useMemo<MtcCatalogRoute | null>(() => {
     if (activeCatalogRoute) return activeCatalogRoute;
     const normalized = selectedBus.trim().toUpperCase();
-    return (
-      ALL_MTC_ROUTES.find((r) => r.routeNo.toUpperCase() === normalized) ||
-      ALL_MTC_ROUTES.find((r) => normalized.startsWith(r.routeNo.toUpperCase())) ||
-      null
-    );
+    return ROUTES_BY_NO_MAP.get(normalized) || null;
   }, [activeCatalogRoute, selectedBus]);
 
   const activeRouteKey = activeCatalogRoute ? activeCatalogRoute.id : activeCorridor.id;
@@ -282,13 +287,12 @@ export const QrScannerOverlay: React.FC<QrScannerOverlayProps> = ({
       stopCamera();
 
       // 1. K5402 or K54xx -> MAA2 AC from existing ALL_MTC_ROUTES
-      const maa2Route = ALL_MTC_ROUTES.find((r) => r.routeNo.toUpperCase() === 'MAA2');
-      if ((fullCode === 'K5402' || digits.startsWith('54')) && maa2Route) {
+      if ((fullCode === 'K5402' || digits.startsWith('54')) && MAA2_DEFAULT_ROUTE) {
         setSelectedMode('catalog');
-        setSelectedCatalogId(maa2Route.id);
-        setSelectedBus(maa2Route.routeNo);
+        setSelectedCatalogId(MAA2_DEFAULT_ROUTE.id);
+        setSelectedBus(MAA2_DEFAULT_ROUTE.routeNo);
         setServiceTier('AC');
-        setSelectedStages(3); // Stage 3 AC = ₹20 via calculateStageFare('AC', 3)
+        setSelectedStages(3);
         setCustomFromStop('');
         setCustomToStop('Sholinganallur');
         setPassengers(1);
@@ -297,7 +301,7 @@ export const QrScannerOverlay: React.FC<QrScannerOverlayProps> = ({
         return;
       }
 
-      // 2. Match numeric route prefixes inside ALL_MTC_ROUTES (e.g. 45 -> 45A, 570 -> 570, 21 -> 21G, 102 -> 102, 37 -> 37)
+      // 2. O(1) lookup for numeric route prefixes inside ROUTES_BY_NO_MAP
       const routeHint =
         digits.startsWith('45')
           ? '45A'
@@ -312,9 +316,7 @@ export const QrScannerOverlay: React.FC<QrScannerOverlayProps> = ({
                   : null;
 
       if (routeHint) {
-        const matchedCatalog = ALL_MTC_ROUTES.find(
-          (r) => r.routeNo.toUpperCase() === routeHint
-        );
+        const matchedCatalog = ROUTES_BY_NO_MAP.get(routeHint);
         if (matchedCatalog) {
           setSelectedMode('catalog');
           setSelectedCatalogId(matchedCatalog.id);
@@ -349,7 +351,7 @@ export const QrScannerOverlay: React.FC<QrScannerOverlayProps> = ({
     [stopCamera]
   );
 
-  // Live camera preview + jsQR scanning on Step 1 & 2
+  // Throttled & downscaled camera QR decoding (every 280ms at <=320px width) to eliminate 60fps CPU lag
   useEffect(() => {
     if (!isScanningQr || (step !== 'code' && step !== 'route')) {
       stopCamera();
@@ -357,7 +359,7 @@ export const QrScannerOverlay: React.FC<QrScannerOverlayProps> = ({
     }
 
     let cancelled = false;
-    let rafId = 0;
+    let timerId: number | null = null;
 
     const startCamera = async () => {
       if (!navigator.mediaDevices?.getUserMedia) {
@@ -366,7 +368,7 @@ export const QrScannerOverlay: React.FC<QrScannerOverlayProps> = ({
       }
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'environment' },
+          video: { facingMode: 'environment', width: { ideal: 640 }, height: { ideal: 480 } },
         });
         if (cancelled) {
           stream.getTracks().forEach((t) => t.stop());
@@ -379,18 +381,24 @@ export const QrScannerOverlay: React.FC<QrScannerOverlayProps> = ({
         }
         setCameraActive(true);
 
-        const tick = () => {
+        const scanFrame = () => {
           if (cancelled || !videoRef.current || !canvasRef.current) return;
           const video = videoRef.current;
-          if (video.readyState === video.HAVE_ENOUGH_DATA) {
+          if (video.readyState === video.HAVE_ENOUGH_DATA && video.videoWidth > 0) {
+            const scale = Math.min(1, 320 / video.videoWidth);
+            const targetW = Math.max(1, Math.round(video.videoWidth * scale));
+            const targetH = Math.max(1, Math.round(video.videoHeight * scale));
             const canvas = canvasRef.current;
-            canvas.width = video.videoWidth;
-            canvas.height = video.videoHeight;
-            const ctx = canvas.getContext('2d');
+            if (canvas.width !== targetW) canvas.width = targetW;
+            if (canvas.height !== targetH) canvas.height = targetH;
+
+            const ctx = canvas.getContext('2d', { willReadFrequently: true });
             if (ctx) {
-              ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-              const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-              const decoded = jsQR(imgData.data, imgData.width, imgData.height);
+              ctx.drawImage(video, 0, 0, targetW, targetH);
+              const imgData = ctx.getImageData(0, 0, targetW, targetH);
+              const decoded = jsQR(imgData.data, imgData.width, imgData.height, {
+                inversionAttempts: 'dontInvert',
+              });
               if (decoded?.data) {
                 const match = decoded.data.toUpperCase().match(/([ISJKL])\s*(\d{4})/);
                 const parsed = match
@@ -401,9 +409,9 @@ export const QrScannerOverlay: React.FC<QrScannerOverlayProps> = ({
               }
             }
           }
-          rafId = requestAnimationFrame(tick);
+          timerId = window.setTimeout(scanFrame, 280);
         };
-        rafId = requestAnimationFrame(tick);
+        timerId = window.setTimeout(scanFrame, 280);
       } catch {
         setCameraActive(false);
       }
@@ -413,156 +421,176 @@ export const QrScannerOverlay: React.FC<QrScannerOverlayProps> = ({
 
     return () => {
       cancelled = true;
-      if (rafId) cancelAnimationFrame(rafId);
+      if (timerId !== null) window.clearTimeout(timerId);
       stopCamera();
     };
   }, [isScanningQr, step, stopCamera, resolveRouteForCode]);
 
-  const handlePrefixTap = (letter: string) => {
-    setPrefixHint(false);
-    setCodeChars((prev) => (prev.length === 0 ? [letter] : [letter, ...prev.slice(1, 5)]));
-    if (step === 'route') {
-      setStep('code');
-      setRouteFocus('none');
-    }
-  };
+  const handlePrefixTap = useCallback(
+    (letter: string) => {
+      setPrefixHint(false);
+      setCodeChars((prev) => (prev.length === 0 ? [letter] : [letter, ...prev.slice(1, 5)]));
+      if (step === 'route') {
+        setStep('code');
+        setRouteFocus('none');
+      }
+    },
+    [step]
+  );
 
-  const handleDigitTap = (digit: string) => {
-    if (!hasPrefix) {
-      setPrefixHint(true);
-      setTimeout(() => setPrefixHint(false), 1200);
-      return;
-    }
-    if (codeChars.length >= 5) return;
-    setCodeChars((prev) => [...prev, digit]);
-    if (step === 'route') {
-      setStep('code');
-      setRouteFocus('none');
-    }
-  };
+  const handleDigitTap = useCallback(
+    (digit: string) => {
+      if (!hasPrefix) {
+        setPrefixHint(true);
+        window.setTimeout(() => setPrefixHint(false), 1200);
+        return;
+      }
+      if (codeChars.length >= 5) return;
+      setCodeChars((prev) => [...prev, digit]);
+      if (step === 'route') {
+        setStep('code');
+        setRouteFocus('none');
+      }
+    },
+    [hasPrefix, codeChars.length, step]
+  );
 
-  const handleClear = () => {
+  const handleClear = useCallback(() => {
     setCodeChars([]);
     setPrefixHint(false);
     setStep('code');
     setRouteFocus('none');
-  };
+  }, []);
 
-  const handleBackspace = () => {
+  const handleBackspace = useCallback(() => {
     if (codeChars.length === 0) return;
     setCodeChars((prev) => prev.slice(0, -1));
     if (step === 'route') {
       setStep('code');
       setRouteFocus('none');
     }
-  };
+  }, [codeChars.length, step]);
 
-  // Physical keyboard typing support on Step 1 & 2
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((step !== 'code' && step !== 'route') || showChangeBusSheet) return;
-      const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+  // Stable keydown listener via ref (mounts once, zero re-subscription lag)
+  const keydownRef = useRef<(e: KeyboardEvent) => void>(() => {});
+  keydownRef.current = (e: KeyboardEvent) => {
+    if ((step !== 'code' && step !== 'route') || showChangeBusSheet) return;
+    const target = e.target as HTMLElement | null;
+    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
 
-      const key = e.key.toUpperCase();
-      if ((LETTER_PREFIXES as readonly string[]).includes(key)) {
+    const key = e.key.toUpperCase();
+    if ((LETTER_PREFIXES as readonly string[]).includes(key)) {
+      e.preventDefault();
+      handlePrefixTap(key);
+    } else if (/^[0-9]$/.test(key)) {
+      e.preventDefault();
+      handleDigitTap(key);
+    } else if (e.key === 'Backspace') {
+      e.preventDefault();
+      handleBackspace();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      handleClear();
+    } else if (e.key === 'Enter') {
+      if (step === 'code' && isCodeComplete) {
         e.preventDefault();
-        handlePrefixTap(key);
-      } else if (/^[0-9]$/.test(key)) {
+        resolveRouteForCode(codeChars);
+      } else if (step === 'route') {
         e.preventDefault();
-        handleDigitTap(key);
-      } else if (e.key === 'Backspace') {
-        e.preventDefault();
-        handleBackspace();
-      } else if (e.key === 'Escape') {
-        e.preventDefault();
-        handleClear();
-      } else if (e.key === 'Enter') {
-        if (step === 'code' && isCodeComplete) {
-          e.preventDefault();
-          resolveRouteForCode(codeChars);
-        } else if (step === 'route') {
-          e.preventDefault();
-          setRouteFocus('cta');
-          setStep('stops');
-        }
+        setRouteFocus('cta');
+        setStep('stops');
       }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  });
-
-  const handleToggleReverse = (routeKey: string) => {
-    setReversedByKey((prev) => ({
-      ...prev,
-      [routeKey]: !prev[routeKey],
-    }));
-    if (routeKey === activeRouteKey) {
-      const prevFrom = boardingStop;
-      const prevTo = dropStop;
-      setCustomFromStop(prevTo);
-      setCustomToStop(prevFrom);
     }
   };
 
-  const handleSelectPinnedFromSheet = (corridor: PinnedCorridorOption, busNumber: string) => {
-    setSelectedMode('pinned');
-    setSelectedCatalogId(null);
-    setSelectedCorridorId(corridor.id);
-    setSelectedBus(busNumber);
-    if (!corridor.deluxeFare) {
-      setServiceTier('Normal');
-    } else if (serviceTier !== 'Normal' && serviceTier !== 'Deluxe') {
-      setServiceTier('Normal');
-    }
-    setCustomFromStop('');
-    setCustomToStop('');
-    setShowChangeBusSheet(false);
-  };
+  useEffect(() => {
+    const listener = (e: KeyboardEvent) => keydownRef.current(e);
+    window.addEventListener('keydown', listener);
+    return () => window.removeEventListener('keydown', listener);
+  }, []);
 
-  const handleSelectCatalogFromSheet = (route: MtcCatalogRoute) => {
-    setSelectedMode('catalog');
-    setSelectedCatalogId(route.id);
-    setSelectedBus(route.routeNo);
-    setSelectedStages(route.defaultStages);
-    if (!route.availableTiers.includes(serviceTier)) {
-      setServiceTier(route.availableTiers[0] || 'Normal');
-    }
-    setCustomFromStop('');
-    setCustomToStop('');
-    setShowChangeBusSheet(false);
-  };
+  const handleToggleReverse = useCallback(
+    (routeKey: string) => {
+      setReversedByKey((prev) => ({
+        ...prev,
+        [routeKey]: !prev[routeKey],
+      }));
+      if (routeKey === activeRouteKey) {
+        const prevFrom = boardingStop;
+        const prevTo = dropStop;
+        setCustomFromStop(prevTo);
+        setCustomToStop(prevFrom);
+      }
+    },
+    [activeRouteKey, boardingStop, dropStop]
+  );
 
-  const handlePickStopFromSearch = (stopName: string) => {
-    if (stopEditTarget === 'destination') {
-      setCustomToStop(stopName);
-    } else {
-      setCustomFromStop(stopName);
-    }
+  const handleSelectPinnedFromSheet = useCallback(
+    (corridor: PinnedCorridorOption, busNumber: string) => {
+      setSelectedMode('pinned');
+      setSelectedCatalogId(null);
+      setSelectedCorridorId(corridor.id);
+      setSelectedBus(busNumber);
+      if (!corridor.deluxeFare) {
+        setServiceTier('Normal');
+      } else if (serviceTier !== 'Normal' && serviceTier !== 'Deluxe') {
+        setServiceTier('Normal');
+      }
+      setCustomFromStop('');
+      setCustomToStop('');
+      setShowChangeBusSheet(false);
+    },
+    [serviceTier]
+  );
 
-    const nextFrom = stopEditTarget === 'source' ? stopName : boardingStop;
-    const nextTo = stopEditTarget === 'destination' ? stopName : dropStop;
-    const idxA = routeStopsList.findIndex(
-      (s) => s.toLowerCase() === nextFrom.toLowerCase()
-    );
-    const idxB = routeStopsList.findIndex(
-      (s) => s.toLowerCase() === nextTo.toLowerCase()
-    );
-    const maxStageLimit = activeCatalogRoute?.maxStages ?? 16;
+  const handleSelectCatalogFromSheet = useCallback(
+    (route: MtcCatalogRoute) => {
+      setSelectedMode('catalog');
+      setSelectedCatalogId(route.id);
+      setSelectedBus(route.routeNo);
+      setSelectedStages(route.defaultStages);
+      if (!route.availableTiers.includes(serviceTier)) {
+        setServiceTier(route.availableTiers[0] || 'Normal');
+      }
+      setCustomFromStop('');
+      setCustomToStop('');
+      setShowChangeBusSheet(false);
+    },
+    [serviceTier]
+  );
 
-    if (idxA !== -1 && idxB !== -1 && idxA !== idxB) {
-      setSelectedStages(Math.min(maxStageLimit, Math.max(1, Math.abs(idxB - idxA))));
-    }
-    setStep('stops');
-  };
+  const handlePickStopFromSearch = useCallback(
+    (stopName: string) => {
+      if (stopEditTarget === 'destination') {
+        setCustomToStop(stopName);
+      } else {
+        setCustomFromStop(stopName);
+      }
+
+      const nextFrom = stopEditTarget === 'source' ? stopName : boardingStop;
+      const nextTo = stopEditTarget === 'destination' ? stopName : dropStop;
+      const idxA = routeStopsList.findIndex(
+        (s) => s.toLowerCase() === nextFrom.toLowerCase()
+      );
+      const idxB = routeStopsList.findIndex(
+        (s) => s.toLowerCase() === nextTo.toLowerCase()
+      );
+      const maxStageLimit = activeCatalogRoute?.maxStages ?? 16;
+
+      if (idxA !== -1 && idxB !== -1 && idxA !== idxB) {
+        setSelectedStages(Math.min(maxStageLimit, Math.max(1, Math.abs(idxB - idxA))));
+      }
+      setStep('stops');
+    },
+    [stopEditTarget, boardingStop, dropStop, routeStopsList, activeCatalogRoute]
+  );
 
   // Price calculation directly backed by mtcRoutes.ts
   const unitFare = useMemo(() => {
     if (activeCatalogRoute) {
       return calculateStageFare(effectiveTier, selectedStages);
     }
-    const isDefaultPinnedEndpoints =
-      !customFromStop && !customToStop;
+    const isDefaultPinnedEndpoints = !customFromStop && !customToStop;
     if (!isDefaultPinnedEndpoints) {
       return calculateStageFare(effectiveTier, selectedStages);
     }
@@ -644,484 +672,298 @@ export const QrScannerOverlay: React.FC<QrScannerOverlayProps> = ({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      transition={{ duration: 0.18 }}
+      transition={{ duration: 0.14 }}
       className="absolute inset-0 z-50 bg-black flex flex-col overflow-hidden select-none font-sans"
     >
       <canvas ref={canvasRef} className="hidden" />
 
-      <AnimatePresence mode="wait" initial={false}>
-        {/* ============================================================
-            STEPS 1 & 2: BOARD CODE ENTRY + ROUTE RESOLUTION CONFIRMATION
-           ============================================================ */}
-        {(step === 'code' || step === 'route') && (
-          <motion.div
-            key="step-code-route"
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, x: -32 }}
-            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-            className="flex-1 flex flex-col justify-between bg-[#090B0F] overflow-hidden"
-          >
-            {/* Dark Top Camera Header */}
-            <div className="relative flex-1 min-h-[168px] flex flex-col items-center justify-end pb-4 px-4 overflow-hidden">
-              {isScanningQr && (
-                <video
-                  ref={videoRef}
-                  playsInline
-                  muted
-                  className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-300 ${
-                    cameraActive ? 'opacity-80' : 'opacity-0'
-                  }`}
-                />
-              )}
+      {/* ============================================================
+          STEPS 1 & 2: BOARD CODE ENTRY + ROUTE RESOLUTION CONFIRMATION
+         ============================================================ */}
+      {(step === 'code' || step === 'route') && (
+        <div className="flex-1 flex flex-col justify-between bg-[#090B0F] overflow-hidden">
+          {/* Dark Top Camera Header */}
+          <div className="relative flex-1 min-h-[168px] flex flex-col items-center justify-end pb-4 px-4 overflow-hidden">
+            {isScanningQr && (
+              <video
+                ref={videoRef}
+                playsInline
+                muted
+                className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-200 ${
+                  cameraActive ? 'opacity-80' : 'opacity-0'
+                }`}
+              />
+            )}
 
-              {/* Subtle "Loading camera..." top hint matching frames 3-7 */}
-              <div className="relative z-10 mb-auto pt-6 text-center">
-                <span
-                  className={`text-[12px] font-medium transition-colors ${
-                    isScanningQr ? 'text-white/75' : 'text-white/28'
-                  }`}
-                >
-                  Loading camera...
-                </span>
-              </div>
-
-              {/* Camera scanner framing brackets */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-24 bottom-8 h-[68px]"
+            <div className="relative z-10 mb-auto pt-6 text-center">
+              <span
+                className={`text-[12px] font-medium transition-colors ${
+                  isScanningQr ? 'text-white/75' : 'text-white/28'
+                }`}
               >
-                <span className="absolute top-0 left-0 w-6 h-6 border-t-2 border-l-2 border-white/22 rounded-tl-xl" />
-                <span className="absolute top-0 right-0 w-6 h-6 border-t-2 border-r-2 border-white/22 rounded-tr-xl" />
+                Loading camera...
+              </span>
+            </div>
+
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-24 bottom-8 h-[68px]"
+            >
+              <span className="absolute top-0 left-0 w-6 h-6 border-t-2 border-l-2 border-white/22 rounded-tl-xl" />
+              <span className="absolute top-0 right-0 w-6 h-6 border-t-2 border-r-2 border-white/22 rounded-tr-xl" />
+            </div>
+
+            {isScanningQr && (
+              <div className="relative z-20 mb-3 flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => resolveRouteForCode(['K', '5', '4', '0', '2'])}
+                  className="px-3 py-1 rounded-full bg-[#2563EB] text-white text-[11px] font-semibold shadow cursor-pointer"
+                >
+                  Simulate QR: K5402 (MAA2)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => resolveRouteForCode(['J', '4', '5', '0', '1'])}
+                  className="px-3 py-1 rounded-full bg-white/20 text-white text-[11px] font-semibold cursor-pointer"
+                >
+                  J4501 (45A)
+                </button>
               </div>
+            )}
 
-              {/* Quick simulated QR preset pills when Scan QR is tapped */}
-              <AnimatePresence>
-                {isScanningQr && (
-                  <motion.div
-                    initial={{ opacity: 0, y: -6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -6 }}
-                    className="relative z-20 mb-3 flex items-center gap-2"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => resolveRouteForCode(['K', '5', '4', '0', '2'])}
-                      className="px-3 py-1 rounded-full bg-[#2563EB] text-white text-[11px] font-semibold shadow cursor-pointer"
-                    >
-                      Simulate QR: K5402 (MAA2)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => resolveRouteForCode(['J', '4', '5', '0', '1'])}
-                      className="px-3 py-1 rounded-full bg-white/15 text-white text-[11px] font-semibold backdrop-blur-xs cursor-pointer"
-                    >
-                      J4501 (45A)
-                    </button>
-                  </motion.div>
-                )}
-              </AnimatePresence>
+            <div className="relative z-20 w-full flex items-center justify-center">
+              <button
+                type="button"
+                onClick={() => {
+                  stopCamera();
+                  onClose();
+                }}
+                aria-label="Go back"
+                className="absolute left-0 w-[44px] h-[44px] rounded-full bg-white text-[#111827] flex items-center justify-center shadow-lg active:scale-95 transition-transform cursor-pointer"
+              >
+                <ArrowLeft className="w-5 h-5 stroke-[2.2]" />
+              </button>
 
-              {/* Top Nav Bar: Back Button + Scan QR Pill */}
-              <div className="relative z-20 w-full flex items-center justify-center">
-                <button
-                  type="button"
-                  onClick={() => {
-                    stopCamera();
-                    onClose();
-                  }}
-                  aria-label="Go back"
-                  className="absolute left-0 w-[44px] h-[44px] rounded-full bg-white text-[#111827] flex items-center justify-center shadow-lg active:scale-95 transition-transform cursor-pointer"
+              <button
+                type="button"
+                onClick={() => setIsScanningQr((prev) => !prev)}
+                className={`h-[44px] px-5 rounded-full shadow-lg flex items-center gap-2 font-bold text-[14.5px] active:scale-95 transition-transform cursor-pointer ${
+                  isScanningQr
+                    ? 'bg-[#2563EB] text-white ring-2 ring-blue-300/60'
+                    : 'bg-white text-[#0B3B8C]'
+                }`}
+              >
+                <QrCode className="w-[18px] h-[18px] stroke-[2.2]" />
+                <span>{isScanningQr ? 'Scanning...' : 'Scan QR'}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Bottom White Rounded Sheet */}
+          <div className="relative bg-white rounded-t-[30px] pt-5 pb-4 px-5 flex flex-col shrink-0 shadow-[0_-8px_24px_rgba(0,0,0,0.35)]">
+            <div className="flex items-center gap-3 mb-5">
+              <BlueOtpStickerSvg />
+              <div className="flex-1 min-w-0 border border-[#E5E7EB] rounded-[14px] px-2.5 py-1.5 flex items-center gap-2 bg-white">
+                <ThiruvalluvarAvatarSvg />
+                <p
+                  className="text-[10.5px] leading-[1.4] font-medium text-[#4B5563]"
+                  style={{ fontFamily: "'Noto Sans Tamil', system-ui, sans-serif" }}
                 >
-                  <ArrowLeft className="w-5 h-5 stroke-[2.2]" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setIsScanningQr((prev) => !prev)}
-                  className={`h-[44px] px-5 rounded-full shadow-lg flex items-center gap-2 font-bold text-[14.5px] active:scale-95 transition-all cursor-pointer ${
-                    isScanningQr
-                      ? 'bg-[#2563EB] text-white ring-2 ring-blue-300/60'
-                      : 'bg-white text-[#0B3B8C]'
-                  }`}
-                >
-                  <QrCode className="w-[18px] h-[18px] stroke-[2.2]" />
-                  <span>{isScanningQr ? 'Scanning...' : 'Scan QR'}</span>
-                </button>
+                  தெய்வத்தான் ஆகா தெனினும் முயற்சிதன்
+                  <br />
+                  மெய்வருத்தக் கூலி தரும்
+                </p>
               </div>
             </div>
 
-            {/* Bottom White Rounded Sheet */}
-            <div className="relative bg-white rounded-t-[30px] pt-5 pb-4 px-5 flex flex-col shrink-0 shadow-[0_-10px_40px_rgba(0,0,0,0.45)]">
-              {/* Header: Blue "****" Card + Thirukkural Emblem Box */}
-              <div className="flex items-center gap-3 mb-5">
-                <BlueOtpStickerSvg />
-                <div className="flex-1 min-w-0 border border-[#E5E7EB] rounded-[14px] px-2.5 py-1.5 flex items-center gap-2 bg-white">
-                  <ThiruvalluvarAvatarSvg />
-                  <p
-                    className="text-[10.5px] leading-[1.4] font-medium text-[#4B5563]"
-                    style={{ fontFamily: "'Noto Sans Tamil', system-ui, sans-serif" }}
+            {/* 5 Large Alphanumeric Character Boxes */}
+            <div className="grid grid-cols-5 gap-2.5 px-1 mb-4">
+              {[0, 1, 2, 3, 4].map((slotIdx) => {
+                const char = codeChars[slotIdx] || '';
+                return (
+                  <div
+                    key={slotIdx}
+                    className="h-[64px] flex flex-col items-center justify-center"
                   >
-                    தெய்வத்தான் ஆகா தெனினும் முயற்சிதன்
-                    <br />
-                    மெய்வருத்தக் கூலி தரும்
-                  </p>
-                </div>
-              </div>
+                    {char ? (
+                      <div className="w-full h-full rounded-[14px] bg-[#F5F6F8] flex items-center justify-center text-[34px] font-bold leading-none text-[#111827] tabular-nums">
+                        {char}
+                      </div>
+                    ) : (
+                      <div className="w-full h-full flex items-end pb-2">
+                        <span className="w-full h-[2.5px] rounded-full bg-[#9CA3AF]" />
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
 
-              {/* 5 Large Alphanumeric Character Boxes */}
-              <div className="grid grid-cols-5 gap-2.5 px-1 mb-4">
-                {[0, 1, 2, 3, 4].map((slotIdx) => {
-                  const char = codeChars[slotIdx] || '';
-                  return (
-                    <div
-                      key={slotIdx}
-                      className="h-[64px] flex flex-col items-center justify-center"
+            {prefixHint && (
+              <p className="text-[11px] font-semibold text-[#C94A4A] text-center -mt-2 mb-2">
+                Pick a letter first: I, S, J, K, or L
+              </p>
+            )}
+
+            {/* STEP 1 CTA vs STEP 2 Resolved Bus Row (instant swap, zero blocking exit wait) */}
+            <div className="mb-4">
+              {step === 'code' ? (
+                <button
+                  type="button"
+                  disabled={!isCodeComplete}
+                  onClick={() => resolveRouteForCode(codeChars)}
+                  className={`w-full h-[50px] rounded-[16px] flex items-center justify-center gap-1.5 text-[15px] font-semibold text-white transition-colors ${
+                    isCodeComplete
+                      ? 'bg-[#2563EB] hover:bg-blue-700 shadow-sm active:scale-[0.98] cursor-pointer'
+                      : 'bg-[#D1D5DB] cursor-not-allowed'
+                  }`}
+                >
+                  <span>Book Bus ticket</span>
+                  <span aria-hidden="true">&gt;&gt;</span>
+                </button>
+              ) : (
+                <motion.div
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.14 }}
+                  className="space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#E5E7EB] bg-white p-1.5 shadow-2xs">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRouteFocus('route');
+                        setShowChangeBusSheet(true);
+                      }}
+                      className={`flex-1 min-w-0 h-[42px] px-2.5 rounded-xl flex items-center gap-2 text-left transition-colors cursor-pointer ${
+                        routeFocus === 'route'
+                          ? 'ring-2 ring-[#2563EB] bg-blue-50/40'
+                          : 'hover:bg-[#F5F6F8]'
+                      }`}
                     >
-                      {char ? (
-                        <motion.div
-                          key={`${slotIdx}-${char}`}
-                          initial={{ scale: 0.9, opacity: 0.6 }}
-                          animate={{ scale: 1, opacity: 1 }}
-                          transition={{ duration: 0.12 }}
-                          className="w-full h-full rounded-[14px] bg-[#F5F6F8] flex items-center justify-center text-[34px] font-bold leading-none text-[#111827] tabular-nums"
-                        >
-                          {char}
-                        </motion.div>
-                      ) : (
-                        <div className="w-full h-full flex items-end pb-2">
-                          <span className="w-full h-[2.5px] rounded-full bg-[#9CA3AF]" />
-                        </div>
-                      )}
-                    </div>
+                      <span className="w-7 h-7 rounded-full bg-[#FEF3C7] text-[#D97706] flex items-center justify-center shrink-0">
+                        <Bus className="w-3.5 h-3.5" />
+                      </span>
+                      <span className="text-[15px] font-bold text-[#111827] truncate">
+                        {selectedBus}
+                      </span>
+                      <Pencil className="w-3.5 h-3.5 text-[#4B5563] shrink-0" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRouteFocus('cta');
+                        setStep('stops');
+                      }}
+                      className={`h-[42px] px-4 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-[14px] font-semibold flex items-center gap-1.5 shrink-0 transition-transform active:scale-[0.98] cursor-pointer ${
+                        routeFocus === 'cta'
+                          ? 'ring-2 ring-[#2563EB] ring-offset-2'
+                          : ''
+                      }`}
+                    >
+                      <span>Get Ticket</span>
+                      <span aria-hidden="true">→</span>
+                    </button>
+                  </div>
+
+                  <p className="text-center text-[11.5px] text-[#6B7280]">
+                    Change the bus number if it is not correct
+                  </p>
+                </motion.div>
+              )}
+            </div>
+
+            {/* Custom On-Screen Alphanumeric Keypad */}
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-5 gap-2">
+                {LETTER_PREFIXES.map((letter) => {
+                  const isSelected = codeChars[0] === letter;
+                  return (
+                    <button
+                      key={letter}
+                      type="button"
+                      onClick={() => handlePrefixTap(letter)}
+                      className={`h-[46px] rounded-[20px] text-[18px] font-medium flex items-center justify-center transition-transform active:scale-95 cursor-pointer ${
+                        isSelected
+                          ? 'bg-blue-50 text-[#2563EB] ring-1 ring-[#2563EB]/40'
+                          : 'bg-[#F5F6F8] text-[#6B7280] hover:bg-gray-200/80'
+                      }`}
+                    >
+                      {letter}
+                    </button>
                   );
                 })}
               </div>
 
-              {prefixHint && (
-                <p className="text-[11px] font-semibold text-[#C94A4A] text-center -mt-2 mb-2">
-                  Pick a letter first: I, S, J, K, or L
-                </p>
-              )}
-
-              {/* STEP 1 CTA vs STEP 2 Resolved Bus Row */}
-              <div className="mb-4">
-                <AnimatePresence mode="wait">
-                  {step === 'code' ? (
-                    <motion.div
-                      key="book-btn"
-                      initial={{ opacity: 0, y: 4 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -4 }}
-                      transition={{ duration: 0.15 }}
-                    >
-                      <button
-                        type="button"
-                        disabled={!isCodeComplete}
-                        onClick={() => resolveRouteForCode(codeChars)}
-                        className={`w-full h-[50px] rounded-[16px] flex items-center justify-center gap-1.5 text-[15px] font-semibold text-white transition-all ${
-                          isCodeComplete
-                            ? 'bg-[#2563EB] hover:bg-blue-700 shadow-sm active:scale-[0.98] cursor-pointer'
-                            : 'bg-[#D1D5DB] cursor-not-allowed'
-                        }`}
-                      >
-                        <span>Book Bus ticket</span>
-                        <span aria-hidden="true">&gt;&gt;</span>
-                      </button>
-                    </motion.div>
-                  ) : (
-                    <motion.div
-                      key="resolved-route-row"
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -4 }}
-                      transition={{ duration: 0.18 }}
-                      className="space-y-1.5"
-                    >
-                      <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#E5E7EB] bg-white p-1.5 shadow-2xs">
-                        {/* Left Editable Bus Number Pill */}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setRouteFocus('route');
-                            setShowChangeBusSheet(true);
-                          }}
-                          className={`flex-1 min-w-0 h-[42px] px-2.5 rounded-xl flex items-center gap-2 text-left transition-all cursor-pointer ${
-                            routeFocus === 'route'
-                              ? 'ring-2 ring-[#2563EB] bg-blue-50/40'
-                              : 'hover:bg-[#F5F6F8]'
-                          }`}
-                        >
-                          <span className="w-7 h-7 rounded-full bg-[#FEF3C7] text-[#D97706] flex items-center justify-center shrink-0">
-                            <Bus className="w-3.5 h-3.5" />
-                          </span>
-                          <span className="text-[15px] font-bold text-[#111827] truncate">
-                            {selectedBus}
-                          </span>
-                          <Pencil className="w-3.5 h-3.5 text-[#4B5563] shrink-0" />
-                        </button>
-
-                        {/* Right Get Ticket -> Blue Pill */}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setRouteFocus('cta');
-                            setStep('stops');
-                          }}
-                          className={`h-[42px] px-4 rounded-xl bg-[#2563EB] hover:bg-blue-700 text-white text-[14px] font-semibold flex items-center gap-1.5 shrink-0 transition-all active:scale-[0.98] cursor-pointer ${
-                            routeFocus === 'cta'
-                              ? 'ring-2 ring-[#2563EB] ring-offset-2'
-                              : ''
-                          }`}
-                        >
-                          <span>Get Ticket</span>
-                          <span aria-hidden="true">→</span>
-                        </button>
-                      </div>
-
-                      <p className="text-center text-[11.5px] text-[#6B7280]">
-                        Change the bus number if it is not correct
-                      </p>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-
-              {/* Custom On-Screen Alphanumeric Keypad */}
-              <div className="space-y-2.5">
-                {/* Row 1: Letter Prefixes I S J K L */}
-                <div className="grid grid-cols-5 gap-2">
-                  {LETTER_PREFIXES.map((letter) => {
-                    const isSelected = codeChars[0] === letter;
-                    return (
-                      <button
-                        key={letter}
-                        type="button"
-                        onClick={() => handlePrefixTap(letter)}
-                        className={`h-[46px] rounded-[20px] text-[18px] font-medium flex items-center justify-center transition-all active:scale-95 cursor-pointer ${
-                          isSelected
-                            ? 'bg-blue-50 text-[#2563EB] ring-1 ring-[#2563EB]/40'
-                            : 'bg-[#F5F6F8] text-[#6B7280] hover:bg-gray-200/80'
-                        }`}
-                      >
-                        {letter}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Rows 2–5: Digits + Clear / 0 / Backspace */}
-                <div className="grid grid-cols-3 gap-y-1 text-center">
-                  {DIGIT_ROWS.flat().map((digit) => (
-                    <button
-                      key={digit}
-                      type="button"
-                      onClick={() => handleDigitTap(digit)}
-                      className={`h-[48px] rounded-xl text-[22px] font-medium tabular-nums transition-colors active:scale-95 cursor-pointer ${
-                        hasPrefix
-                          ? 'text-[#111827] hover:bg-[#F5F6F8]'
-                          : 'text-[#9CA3AF] hover:bg-[#F5F6F8]'
-                      }`}
-                    >
-                      {digit}
-                    </button>
-                  ))}
-
+              <div className="grid grid-cols-3 gap-y-1 text-center">
+                {DIGIT_ROWS.flat().map((digit) => (
                   <button
+                    key={digit}
                     type="button"
-                    onClick={handleClear}
-                    className="h-[48px] rounded-xl font-mono text-[14px] font-medium text-[#374151] hover:bg-[#F5F6F8] active:scale-95 transition-colors cursor-pointer"
-                  >
-                    Clear
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleDigitTap('0')}
-                    className={`h-[48px] rounded-xl text-[22px] font-medium tabular-nums transition-colors active:scale-95 cursor-pointer ${
+                    onClick={() => handleDigitTap(digit)}
+                    className={`h-[48px] rounded-xl text-[22px] font-medium tabular-nums transition-transform active:scale-95 cursor-pointer ${
                       hasPrefix
                         ? 'text-[#111827] hover:bg-[#F5F6F8]'
                         : 'text-[#9CA3AF] hover:bg-[#F5F6F8]'
                     }`}
                   >
-                    0
+                    {digit}
                   </button>
+                ))}
 
-                  <button
-                    type="button"
-                    onClick={handleBackspace}
-                    aria-label="Backspace"
-                    className="h-[48px] rounded-xl text-[#374151] hover:bg-[#F5F6F8] flex items-center justify-center active:scale-95 transition-colors cursor-pointer"
-                  >
-                    <Delete className="w-5 h-5 stroke-[1.9]" />
-                  </button>
-                </div>
-              </div>
-            </div>
-          </motion.div>
-        )}
-
-        {/* ============================================================
-            STEP 3: STOP SELECTION SHEET (Frames 8–9)
-           ============================================================ */}
-        {step === 'stops' && (
-          <motion.div
-            key="step-stops"
-            initial={{ opacity: 0, x: '100%' }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: '100%' }}
-            transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-            className="flex-1 flex flex-col justify-between bg-white overflow-hidden"
-          >
-            <div>
-              {/* Top Bar: X Close | Route + Blue Pencil + Tier | Red 3D Bus */}
-              <div className="relative flex items-start justify-between px-4 pt-5 pb-3">
                 <button
                   type="button"
-                  onClick={() => setStep('route')}
-                  aria-label="Back to route confirmation"
-                  className="w-10 h-10 rounded-full bg-[#F5F6F8] hover:bg-gray-200 text-[#111827] flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
+                  onClick={handleClear}
+                  className="h-[48px] rounded-xl font-mono text-[14px] font-medium text-[#374151] hover:bg-[#F5F6F8] active:scale-95 transition-transform cursor-pointer"
                 >
-                  <X className="w-5 h-5 stroke-[2.1]" />
+                  Clear
                 </button>
 
                 <button
                   type="button"
-                  onClick={() => setShowChangeBusSheet(true)}
-                  className="flex flex-col items-center text-center pt-0.5 cursor-pointer"
-                  title="Tap to change bus route or service tier"
+                  onClick={() => handleDigitTap('0')}
+                  className={`h-[48px] rounded-xl text-[22px] font-medium tabular-nums transition-transform active:scale-95 cursor-pointer ${
+                    hasPrefix
+                      ? 'text-[#111827] hover:bg-[#F5F6F8]'
+                      : 'text-[#9CA3AF] hover:bg-[#F5F6F8]'
+                  }`}
                 >
-                  <span className="flex items-center gap-1.5 text-[18px] font-bold text-[#111827] tracking-tight">
-                    <span>{selectedBus}</span>
-                    <Pencil className="w-4 h-4 text-[#2563EB] fill-[#2563EB]/15" />
-                  </span>
-                  <span className="mt-0.5 text-[11px] font-medium tracking-wider text-[#6B7280] uppercase">
-                    {formatTierLabel(effectiveTier)}
-                  </span>
+                  0
                 </button>
-
-                <div className="-mr-4 -mt-1 pointer-events-none">
-                  <RedBus3DIcon className="w-16 h-16" />
-                </div>
-              </div>
-
-              {/* Source & Destination Stop Cards */}
-              <div className="px-4 mt-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStopEditTarget('source');
-                    setStopSearchQuery('');
-                    setStep('search');
-                  }}
-                  className="relative w-full rounded-2xl border border-[#E5E7EB] bg-white px-10 py-3.5 text-center shadow-[0_2px_10px_rgba(0,0,0,0.03)] hover:border-blue-300 transition-colors cursor-pointer"
-                >
-                  <span className="block text-[12px] font-medium text-[#6B7280]">
-                    Source Stop
-                  </span>
-                  <span className="block mt-1 text-[15px] font-semibold text-[#111827] truncate">
-                    {boardingStop}
-                  </span>
-                  <Pencil className="w-4 h-4 text-[#6B7280] absolute right-4 top-1/2 -translate-y-1/2" />
-                </button>
-
-                {/* Center Swap Chevron */}
-                <div className="flex justify-center py-1.5">
-                  <button
-                    type="button"
-                    onClick={() => handleToggleReverse(activeRouteKey)}
-                    aria-label="Swap source and destination stops"
-                    title="Swap stops"
-                    className="w-7 h-7 rounded-full flex items-center justify-center text-[#9CA3AF] hover:bg-[#F5F6F8] hover:text-[#111827] transition-colors cursor-pointer"
-                  >
-                    <ChevronDown className="w-4 h-4" />
-                  </button>
-                </div>
 
                 <button
                   type="button"
-                  onClick={() => {
-                    setStopEditTarget('destination');
-                    setStopSearchQuery('');
-                    setStep('search');
-                  }}
-                  className="relative w-full rounded-2xl border border-[#E5E7EB] bg-white px-10 py-3.5 text-center shadow-[0_2px_10px_rgba(0,0,0,0.03)] hover:border-blue-300 transition-colors cursor-pointer"
+                  onClick={handleBackspace}
+                  aria-label="Backspace"
+                  className="h-[48px] rounded-xl text-[#374151] hover:bg-[#F5F6F8] flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
                 >
-                  <span className="block text-[12px] font-medium text-[#6B7280]">
-                    Destination Stop
-                  </span>
-                  <span className="block mt-1 text-[15px] font-semibold text-[#111827] truncate">
-                    {dropStop}
-                  </span>
-                  <Pencil className="w-4 h-4 text-[#6B7280] absolute right-4 top-1/2 -translate-y-1/2" />
+                  <Delete className="w-5 h-5 stroke-[1.9]" />
                 </button>
               </div>
             </div>
+          </div>
+        </div>
+      )}
 
-            {/* Bottom Fixed Payment & Crimson Book Bus CTA */}
-            <div className="border-t border-[#F3F4F6] bg-white px-4 pt-3.5 pb-6">
-              <div className="flex items-center justify-between gap-3 mb-3.5">
-                <span className="text-[13.5px] font-medium text-[#6B7280]">
-                  Ticket payment information
-                </span>
-
-                <div className="inline-flex items-center gap-1 rounded-full bg-[#F5F6F8] px-2.5 py-1.5">
-                  {passengers > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => setPassengers((p) => Math.max(1, p - 1))}
-                      aria-label="Decrease passengers"
-                      className="w-6 h-6 rounded-full flex items-center justify-center text-[#374151] hover:bg-gray-200 cursor-pointer"
-                    >
-                      <Minus className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-
-                  <span className="px-1 text-[14px] font-bold text-[#111827] tabular-nums">
-                    {passengers.toString().padStart(2, '0')}
-                  </span>
-                  <User className="w-3.5 h-3.5 text-[#111827] fill-[#111827]" />
-
-                  <button
-                    type="button"
-                    onClick={() => setPassengers((p) => Math.min(9, p + 1))}
-                    aria-label="Increase passengers"
-                    className="w-6 h-6 rounded-full flex items-center justify-center text-[#111827] hover:bg-gray-200 cursor-pointer"
-                  >
-                    <Plus className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-
+      {/* ============================================================
+          STEP 3: STOP SELECTION SHEET (Frames 8–9)
+         ============================================================ */}
+      {step === 'stops' && (
+        <motion.div
+          key="step-stops"
+          initial={{ opacity: 0, x: 28 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+          className="flex-1 flex flex-col justify-between bg-white overflow-hidden will-change-transform"
+        >
+          <div>
+            <div className="relative flex items-start justify-between px-4 pt-5 pb-3">
               <button
                 type="button"
-                onClick={handleBookBus}
-                className="w-full h-[52px] rounded-2xl bg-[#C94A4A] hover:bg-[#b83e3e] text-white text-[15.5px] font-semibold shadow-sm active:scale-[0.99] transition-all tabular-nums cursor-pointer"
-              >
-                Book Bus @ ₹{totalFare}
-              </button>
-            </div>
-          </motion.div>
-        )}
-
-        {/* ============================================================
-            STEP 4: STOP SEARCH & LIST VIEW (Frame 10)
-           ============================================================ */}
-        {step === 'search' && (
-          <motion.div
-            key="step-search"
-            initial={{ opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 24 }}
-            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-            className="flex-1 flex flex-col bg-white overflow-hidden"
-          >
-            {/* Top Bar */}
-            <div className="flex items-center justify-between px-4 pt-5 pb-3 shrink-0">
-              <button
-                type="button"
-                onClick={() => setStep('stops')}
-                aria-label="Back to stop selection"
+                onClick={() => setStep('route')}
+                aria-label="Back to route confirmation"
                 className="w-10 h-10 rounded-full bg-[#F5F6F8] hover:bg-gray-200 text-[#111827] flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
               >
                 <X className="w-5 h-5 stroke-[2.1]" />
@@ -1130,7 +972,8 @@ export const QrScannerOverlay: React.FC<QrScannerOverlayProps> = ({
               <button
                 type="button"
                 onClick={() => setShowChangeBusSheet(true)}
-                className="flex flex-col items-center text-center cursor-pointer"
+                className="flex flex-col items-center text-center pt-0.5 cursor-pointer"
+                title="Tap to change bus route or service tier"
               >
                 <span className="flex items-center gap-1.5 text-[18px] font-bold text-[#111827] tracking-tight">
                   <span>{selectedBus}</span>
@@ -1141,109 +984,242 @@ export const QrScannerOverlay: React.FC<QrScannerOverlayProps> = ({
                 </span>
               </button>
 
-              <div className="w-10" aria-hidden="true" />
+              <div className="-mr-4 -mt-1 pointer-events-none">
+                <RedBus3DIcon className="w-16 h-16" />
+              </div>
             </div>
 
-            {/* Opposite Stop + Search Box */}
-            <div className="px-4 shrink-0">
-              <div className="relative rounded-2xl border border-[#E5E7EB] bg-white px-10 py-3.5 text-center shadow-[0_2px_10px_rgba(0,0,0,0.03)]">
+            <div className="px-4 mt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setStopEditTarget('source');
+                  setStopSearchQuery('');
+                  setStep('search');
+                }}
+                className="relative w-full rounded-2xl border border-[#E5E7EB] bg-white px-10 py-3.5 text-center shadow-[0_2px_10px_rgba(0,0,0,0.03)] hover:border-blue-300 transition-colors cursor-pointer"
+              >
                 <span className="block text-[12px] font-medium text-[#6B7280]">
-                  {stopEditTarget === 'destination' ? 'Source Stop' : 'Destination Stop'}
+                  Source Stop
                 </span>
                 <span className="block mt-1 text-[15px] font-semibold text-[#111827] truncate">
-                  {stopEditTarget === 'destination' ? boardingStop : dropStop}
+                  {boardingStop}
                 </span>
+                <Pencil className="w-4 h-4 text-[#6B7280] absolute right-4 top-1/2 -translate-y-1/2" />
+              </button>
+
+              <div className="flex justify-center py-1.5">
                 <button
                   type="button"
-                  onClick={() => {
-                    setStopEditTarget((prev) =>
-                      prev === 'destination' ? 'source' : 'destination'
-                    );
-                    setStopSearchQuery('');
-                  }}
-                  aria-label="Edit opposite stop"
-                  className="absolute right-4 top-1/2 -translate-y-1/2 text-[#6B7280] hover:text-[#111827] cursor-pointer"
+                  onClick={() => handleToggleReverse(activeRouteKey)}
+                  aria-label="Swap source and destination stops"
+                  title="Swap stops"
+                  className="w-7 h-7 rounded-full flex items-center justify-center text-[#9CA3AF] hover:bg-[#F5F6F8] hover:text-[#111827] transition-colors cursor-pointer"
                 >
-                  <Pencil className="w-4 h-4" />
+                  <ChevronDown className="w-4 h-4" />
                 </button>
               </div>
 
-              <div className="flex justify-center py-1.5 text-[#9CA3AF]">
-                <ChevronDown className="w-4 h-4" />
-              </div>
-
-              <div className="rounded-2xl border border-[#E5E7EB] bg-white px-4 py-3 shadow-[0_2px_10px_rgba(0,0,0,0.03)] focus-within:border-[#2563EB] focus-within:ring-2 focus-within:ring-[#2563EB]/20">
-                <label
-                  htmlFor="bus-stop-search-input"
-                  className="block text-center text-[12px] font-medium text-[#6B7280]"
-                >
-                  {stopEditTarget === 'destination'
-                    ? 'Destination station'
-                    : 'Source station'}
-                </label>
-                <div className="mt-1.5 flex items-center justify-center gap-2">
-                  <Search className="w-4 h-4 text-[#6B7280] shrink-0" />
-                  <input
-                    id="bus-stop-search-input"
-                    type="text"
-                    value={stopSearchQuery}
-                    onChange={(e) => setStopSearchQuery(e.target.value)}
-                    placeholder={
-                      stopEditTarget === 'destination'
-                        ? 'Search or Enter Destination Stop'
-                        : 'Search or Enter Source Stop'
-                    }
-                    autoFocus
-                    className="w-full bg-transparent text-[14px] font-medium text-[#111827] placeholder:text-[#6B7280] focus:outline-none"
-                  />
-                </div>
-              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setStopEditTarget('destination');
+                  setStopSearchQuery('');
+                  setStep('search');
+                }}
+                className="relative w-full rounded-2xl border border-[#E5E7EB] bg-white px-10 py-3.5 text-center shadow-[0_2px_10px_rgba(0,0,0,0.03)] hover:border-blue-300 transition-colors cursor-pointer"
+              >
+                <span className="block text-[12px] font-medium text-[#6B7280]">
+                  Destination Stop
+                </span>
+                <span className="block mt-1 text-[15px] font-semibold text-[#111827] truncate">
+                  {dropStop}
+                </span>
+                <Pencil className="w-4 h-4 text-[#6B7280] absolute right-4 top-1/2 -translate-y-1/2" />
+              </button>
             </div>
+          </div>
 
-            {/* Grey Rounded Stop List Dropdown Container */}
-            <div className="mx-4 mt-3 mb-5 flex-1 flex flex-col overflow-hidden rounded-3xl bg-[#ECEEF2] px-3.5 pt-3.5 pb-3">
-              <div className="text-center mb-2.5 shrink-0">
-                <p className="text-[12px] font-medium text-[#6B7280]">
-                  {stopEditTarget === 'destination'
-                    ? 'Select Destination Stop'
-                    : 'Select Source Stop'}
-                </p>
-                <p className="mt-0.5 text-[12px] font-medium text-[#4B5563]">
-                  {selectedBus} ↓ towards {routeTerminus}
-                </p>
-              </div>
+          <div className="border-t border-[#F3F4F6] bg-white px-4 pt-3.5 pb-6">
+            <div className="flex items-center justify-between gap-3 mb-3.5">
+              <span className="text-[13.5px] font-medium text-[#6B7280]">
+                Ticket payment information
+              </span>
 
-              <div className="flex-1 overflow-y-auto no-scrollbar space-y-2.5 pb-1">
-                {filteredSearchStops.map((stop) => (
+              <div className="inline-flex items-center gap-1 rounded-full bg-[#F5F6F8] px-2.5 py-1.5">
+                {passengers > 1 && (
                   <button
-                    key={stop}
                     type="button"
-                    onClick={() => handlePickStopFromSearch(stop)}
-                    className="w-full min-h-[48px] rounded-2xl bg-white hover:bg-blue-50/70 px-4 py-3 text-center text-[14px] font-medium text-[#111827] shadow-2xs active:scale-[0.99] transition-all cursor-pointer"
+                    onClick={() => setPassengers((p) => Math.max(1, p - 1))}
+                    aria-label="Decrease passengers"
+                    className="w-6 h-6 rounded-full flex items-center justify-center text-[#374151] hover:bg-gray-200 cursor-pointer"
                   >
-                    <span className="block truncate">{stop}</span>
+                    <Minus className="w-3.5 h-3.5" />
                   </button>
-                ))}
+                )}
 
-                {stopSearchQuery.trim().length > 0 &&
-                  !filteredSearchStops.some(
-                    (s) => s.toLowerCase() === stopSearchQuery.trim().toLowerCase()
-                  ) && (
-                    <button
-                      type="button"
-                      onClick={() => handlePickStopFromSearch(stopSearchQuery.trim())}
-                      className="w-full min-h-[48px] rounded-2xl border border-[#2563EB]/30 bg-blue-50 px-4 py-3 text-center text-[14px] font-semibold text-[#2563EB] cursor-pointer"
-                    >
-                      Use &ldquo;{stopSearchQuery.trim()}&rdquo;
-                    </button>
-                  )}
+                <span className="px-1 text-[14px] font-bold text-[#111827] tabular-nums">
+                  {passengers.toString().padStart(2, '0')}
+                </span>
+                <User className="w-3.5 h-3.5 text-[#111827] fill-[#111827]" />
+
+                <button
+                  type="button"
+                  onClick={() => setPassengers((p) => Math.min(9, p + 1))}
+                  aria-label="Increase passengers"
+                  className="w-6 h-6 rounded-full flex items-center justify-center text-[#111827] hover:bg-gray-200 cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                </button>
               </div>
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
 
-      {/* Searchable Change Bus Bottom Sheet + Fare Chart (uses existing mtcRoutes.ts) */}
+            <button
+              type="button"
+              onClick={handleBookBus}
+              className="w-full h-[52px] rounded-2xl bg-[#C94A4A] hover:bg-[#b83e3e] text-white text-[15.5px] font-semibold shadow-sm active:scale-[0.99] transition-transform tabular-nums cursor-pointer"
+            >
+              Book Bus @ ₹{totalFare}
+            </button>
+          </div>
+        </motion.div>
+      )}
+
+      {/* ============================================================
+          STEP 4: STOP SEARCH & LIST VIEW (Frame 10)
+         ============================================================ */}
+      {step === 'search' && (
+        <motion.div
+          key="step-search"
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
+          className="flex-1 flex flex-col bg-white overflow-hidden will-change-transform"
+        >
+          <div className="flex items-center justify-between px-4 pt-5 pb-3 shrink-0">
+            <button
+              type="button"
+              onClick={() => setStep('stops')}
+              aria-label="Back to stop selection"
+              className="w-10 h-10 rounded-full bg-[#F5F6F8] hover:bg-gray-200 text-[#111827] flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
+            >
+              <X className="w-5 h-5 stroke-[2.1]" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowChangeBusSheet(true)}
+              className="flex flex-col items-center text-center cursor-pointer"
+            >
+              <span className="flex items-center gap-1.5 text-[18px] font-bold text-[#111827] tracking-tight">
+                <span>{selectedBus}</span>
+                <Pencil className="w-4 h-4 text-[#2563EB] fill-[#2563EB]/15" />
+              </span>
+              <span className="mt-0.5 text-[11px] font-medium tracking-wider text-[#6B7280] uppercase">
+                {formatTierLabel(effectiveTier)}
+              </span>
+            </button>
+
+            <div className="w-10" aria-hidden="true" />
+          </div>
+
+          <div className="px-4 shrink-0">
+            <div className="relative rounded-2xl border border-[#E5E7EB] bg-white px-10 py-3.5 text-center shadow-[0_2px_10px_rgba(0,0,0,0.03)]">
+              <span className="block text-[12px] font-medium text-[#6B7280]">
+                {stopEditTarget === 'destination' ? 'Source Stop' : 'Destination Stop'}
+              </span>
+              <span className="block mt-1 text-[15px] font-semibold text-[#111827] truncate">
+                {stopEditTarget === 'destination' ? boardingStop : dropStop}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setStopEditTarget((prev) =>
+                    prev === 'destination' ? 'source' : 'destination'
+                  );
+                  setStopSearchQuery('');
+                }}
+                aria-label="Edit opposite stop"
+                className="absolute right-4 top-1/2 -translate-y-1/2 text-[#6B7280] hover:text-[#111827] cursor-pointer"
+              >
+                <Pencil className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex justify-center py-1.5 text-[#9CA3AF]">
+              <ChevronDown className="w-4 h-4" />
+            </div>
+
+            <div className="rounded-2xl border border-[#E5E7EB] bg-white px-4 py-3 shadow-[0_2px_10px_rgba(0,0,0,0.03)] focus-within:border-[#2563EB] focus-within:ring-2 focus-within:ring-[#2563EB]/20">
+              <label
+                htmlFor="bus-stop-search-input"
+                className="block text-center text-[12px] font-medium text-[#6B7280]"
+              >
+                {stopEditTarget === 'destination'
+                  ? 'Destination station'
+                  : 'Source station'}
+              </label>
+              <div className="mt-1.5 flex items-center justify-center gap-2">
+                <Search className="w-4 h-4 text-[#6B7280] shrink-0" />
+                <input
+                  id="bus-stop-search-input"
+                  type="text"
+                  value={stopSearchQuery}
+                  onChange={(e) => setStopSearchQuery(e.target.value)}
+                  placeholder={
+                    stopEditTarget === 'destination'
+                      ? 'Search or Enter Destination Stop'
+                      : 'Search or Enter Source Stop'
+                  }
+                  autoFocus
+                  className="w-full bg-transparent text-[14px] font-medium text-[#111827] placeholder:text-[#6B7280] focus:outline-none"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="mx-4 mt-3 mb-5 flex-1 flex flex-col overflow-hidden rounded-3xl bg-[#ECEEF2] px-3.5 pt-3.5 pb-3">
+            <div className="text-center mb-2.5 shrink-0">
+              <p className="text-[12px] font-medium text-[#6B7280]">
+                {stopEditTarget === 'destination'
+                  ? 'Select Destination Stop'
+                  : 'Select Source Stop'}
+              </p>
+              <p className="mt-0.5 text-[12px] font-medium text-[#4B5563]">
+                {selectedBus} ↓ towards {routeTerminus}
+              </p>
+            </div>
+
+            <div className="flex-1 overflow-y-auto no-scrollbar space-y-2.5 pb-1">
+              {filteredSearchStops.map((stop) => (
+                <button
+                  key={stop}
+                  type="button"
+                  onClick={() => handlePickStopFromSearch(stop)}
+                  className="w-full min-h-[48px] rounded-2xl bg-white hover:bg-blue-50/70 px-4 py-3 text-center text-[14px] font-medium text-[#111827] shadow-2xs active:scale-[0.99] transition-transform cursor-pointer"
+                >
+                  <span className="block truncate">{stop}</span>
+                </button>
+              ))}
+
+              {stopSearchQuery.trim().length > 0 &&
+                !filteredSearchStops.some(
+                  (s) => s.toLowerCase() === stopSearchQuery.trim().toLowerCase()
+                ) && (
+                  <button
+                    type="button"
+                    onClick={() => handlePickStopFromSearch(stopSearchQuery.trim())}
+                    className="w-full min-h-[48px] rounded-2xl border border-[#2563EB]/30 bg-blue-50 px-4 py-3 text-center text-[14px] font-semibold text-[#2563EB] cursor-pointer"
+                  >
+                    Use &ldquo;{stopSearchQuery.trim()}&rdquo;
+                  </button>
+                )}
+            </div>
+          </div>
+        </motion.div>
+      )}
+
+      {/* Searchable Change Bus Bottom Sheet + Fare Chart */}
       <AnimatePresence>
         {showChangeBusSheet && (
           <ChangeBusSheet
