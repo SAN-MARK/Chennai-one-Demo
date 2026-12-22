@@ -1118,19 +1118,30 @@ export default function PassCard({
         </div>
       </div>
 
-      {/* Renew Button (matching official layout right below card) */}
-      <button
-        type="button"
-        onClick={onRenewClick}
-        className="w-full max-w-[388px] mt-5 bg-[#242424] hover:bg-[#333333] active:bg-[#111111] text-white font-semibold text-base py-3.5 px-6 rounded-2xl text-center shadow-lg active:scale-[0.98] transition-all border border-neutral-800 cursor-pointer"
-        id="renew-pass-button"
-      >
-        Renew
-      </button>
+      {/* Verify & Renew Controls matching Active Passes reference screens */}
+      <div className="w-full max-w-[388px] mt-4 flex flex-col items-center gap-2.5">
+        <button
+          type="button"
+          onClick={() => setIsQrZoomed(true)}
+          className="w-full bg-[#242424] hover:bg-[#333333] active:bg-[#111111] text-white font-semibold text-base py-3.5 px-6 rounded-2xl text-center shadow-lg active:scale-[0.98] transition-all border border-neutral-800 cursor-pointer"
+          id="verify-pass-button"
+        >
+          Verify
+        </button>
 
-      {/* Official MTC Guidelines Notice directly below Renew */}
+        <button
+          type="button"
+          onClick={onRenewClick}
+          className="w-full py-2 text-center text-sm font-semibold text-white/85 hover:text-white active:scale-[0.98] transition-all cursor-pointer"
+          id="renew-pass-button"
+        >
+          Renew
+        </button>
+      </div>
+
+      {/* Official MTC Guidelines Notice directly below controls */}
       <p
-        className="text-xs font-semibold text-white/95 text-center max-w-[320px] leading-relaxed mt-4 mb-2 px-2"
+        className="text-xs font-semibold text-white/95 text-center max-w-[320px] leading-relaxed mt-2 mb-2 px-2"
         id="official-mtc-broadcast"
       >
         {validityInfo.isActive

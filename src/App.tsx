@@ -1,39 +1,24 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
-  Home, 
-  CreditCard, 
-  Radio, 
-  Ticket, 
-  User, 
   Phone, 
   Clock, 
   Bus, 
   Sparkles, 
-  MapPin, 
-  ArrowRight, 
   CheckCircle2, 
-  AlertCircle, 
-  HelpCircle, 
-  RotateCcw, 
-  QrCode, 
   Wifi, 
   WifiOff,
-  Battery, 
   Sliders, 
   Database,
-  ArrowUpDown,
   Mail,
-  X,
-  Calendar,
-  Camera,
-  Upload,
-  Wallet
+  Plus,
+  TrainFront
 } from 'lucide-react';
 import { MtcPass, UserProfile, TabType, IdType, WalletTransaction } from './types';
 import { INITIAL_USER, INITIAL_PASS, CHENNAI_ROUTES } from './data';
 import PassCard from './components/PassCard';
 import PassForm from './components/PassForm';
+import BuyPassFlow, { BuyPassStep } from './components/BuyPassFlow';
 import LiveMap from './components/LiveMap';
 import TicketSimulator, { INITIAL_PAST_TICKETS, TicketItem } from './components/TicketSimulator';
 import ProfileTab from './components/ProfileTab';
@@ -183,11 +168,10 @@ export default function App() {
   const [showHistory, setShowHistory] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
   const [showScanner, setShowScanner] = useState(false);
-  const [showRenewDialog, setShowRenewDialog] = useState(false);
-  const [renewAmount, setRenewAmount] = useState<1000 | 2000>(1000);
-  const [renewDate, setRenewDate] = useState('01/09/2026');
-  const [renewPhotoUrl, setRenewPhotoUrl] = useState('');
-  const [renewError, setRenewError] = useState<string | null>(null);
+  const [showBuyPassFlow, setShowBuyPassFlow] = useState(false);
+  const [buyFlowInitialStep, setBuyFlowInitialStep] = useState<'explore' | 'select-tier'>('explore');
+  const [buyFlowStep, setBuyFlowStep] = useState<BuyPassStep>('explore');
+  const [passTransitFilter, setPassTransitFilter] = useState<'bus' | 'metro' | 'train'>('bus');
 
   // e-Wallet states
   const [walletBalance, setWalletBalance] = useState<number>(() => {
@@ -231,12 +215,86 @@ export default function App() {
   // Quick renewed animation states
   const [showRenewalBanner, setShowRenewalBanner] = useState(false);
 
+  const handleOpenBuyPass = (step: 'explore' | 'select-tier' = 'explore') => {
+    setBuyFlowInitialStep(step);
+    setBuyFlowStep(step);
+    setActiveTab('passes');
+    setShowBuyPassFlow(true);
+  };
+
   const handleRenewPass = () => {
-    setRenewAmount(pass.type === 'Diamond' || pass.amount === 2000 ? 2000 : 1000);
-    setRenewDate(pass.validTo || '01/09/2026');
-    setRenewPhotoUrl(pass.photoUrl || '');
-    setRenewError(null);
-    setShowRenewDialog(true);
+    handleOpenBuyPass('select-tier');
+  };
+
+  const handleTopUpWallet = (amount: number) => {
+    setWalletBalance((prev) => prev + amount);
+    const topUpTx: WalletTransaction = {
+      id: 'tx-' + Date.now(),
+      type: 'Top Up',
+      amount,
+      timestamp:
+        new Date().toLocaleDateString('en-IN') +
+        ' ' +
+        new Date().toLocaleTimeString('en-IN', { hour12: false }),
+      description: 'Instant Wallet Top Up',
+    };
+    setWalletTransactions((prev) => [...prev, topUpTx]);
+  };
+
+  const handleCompletePassPurchase = ({
+    tier,
+    name,
+    validFrom,
+    validTo,
+    photoUrl,
+  }: {
+    tier: 1000 | 2000;
+    name: string;
+    validFrom: string;
+    validTo: string;
+    photoUrl: string;
+  }) => {
+    setWalletBalance((prev) => prev - tier);
+
+    const newTx: WalletTransaction = {
+      id: 'tx-' + Date.now(),
+      type: 'Deduction',
+      amount: tier,
+      timestamp:
+        new Date().toLocaleDateString('en-IN') +
+        ' ' +
+        new Date().toLocaleTimeString('en-IN', { hour12: false }),
+      description:
+        tier === 2000
+          ? 'Bus Pass Purchase (Diamond Pass - AC & All Buses)'
+          : 'Bus Pass Purchase (Gold Pass - ₹1000)',
+    };
+    setWalletTransactions((prev) => [...prev, newTx]);
+
+    const updatedPass: MtcPass = {
+      ...pass,
+      name,
+      type: tier === 2000 ? 'Diamond' : 'General',
+      amount: tier,
+      passNo: String(Math.floor(100000 + Math.random() * 900000)),
+      validFrom,
+      validTo,
+      photoUrl,
+      activatedAt:
+        new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) +
+        ' ' +
+        new Date().toLocaleTimeString('en-US', { hour12: false }),
+      status: 'Active',
+    };
+
+    setPass(updatedPass);
+    setUser((prev) => ({ ...prev, name }));
+    setPassTransitFilter('bus');
+    setShowBuyPassFlow(false);
+    setShowRenewalBanner(true);
+    setTimeout(() => {
+      setShowRenewalBanner(false);
+    }, 4000);
   };
 
   const handleRouteSearch = (e: React.FormEvent) => {
@@ -550,57 +608,140 @@ export default function App() {
                       </motion.div>
                     )}
 
-                    {/* 2. PASSES SCREEN TAB (CLASSIC MTC BUS PASS UI) */}
+                    {/* 2. PASSES SCREEN TAB (ACTIVE PASSES + BUY PASS FLOW) */}
                     {activeTab === 'passes' && (
-                      <motion.div 
-                        initial={{ opacity: 0, scale: 0.98 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        className="flex flex-col h-full px-5 pt-5 pb-28 overflow-y-auto no-scrollbar"
-                      >
-                        {/* UPPER CONTROL HEADER */}
-                        <div className="flex items-center justify-between pb-4 shrink-0" id="mtc-passes-header">
-                          <h1 className="text-2xl font-display font-black text-white" id="passes-screen-title">Passes</h1>
-                          <div className="flex gap-2">
-                            {/* Help Button */}
-                            <button 
-                              onClick={() => setShowHelp(true)}
-                              className="flex items-center gap-1.5 px-3.5 py-1.5 bg-[#222222] hover:bg-[#333333] active:scale-95 transition-all text-xs font-bold rounded-full text-white border border-neutral-800 cursor-pointer"
+                      <div className="relative flex-1 h-full overflow-hidden">
+                        <motion.div
+                          initial={{ opacity: 0, scale: 0.98 }}
+                          animate={{ opacity: 1, scale: 1 }}
+                          className="flex flex-col h-full px-5 pt-5 pb-28 overflow-y-auto no-scrollbar"
+                        >
+                          {/* UPPER CONTROL HEADER */}
+                          <div className="flex items-center justify-between pb-4 shrink-0 gap-2" id="mtc-passes-header">
+                            <h1 className="text-2xl font-display font-black text-white" id="passes-screen-title">
+                              Active Passes
+                            </h1>
+                            <div className="flex items-center gap-1.5">
+                              {/* Buy Pass Flow Trigger */}
+                              <button
+                                type="button"
+                                id="open-buy-pass-flow-btn"
+                                onClick={() => handleOpenBuyPass('explore')}
+                                className="flex items-center gap-1 px-3 py-1.5 bg-[#0066FF] hover:bg-[#0052CC] active:scale-95 transition-all text-xs font-bold rounded-full text-white shadow-sm cursor-pointer"
+                              >
+                                <Plus className="w-3.5 h-3.5" /> Buy Pass
+                              </button>
+                              {/* History Button */}
+                              <button
+                                type="button"
+                                onClick={() => setShowHistory(true)}
+                                className="flex items-center gap-1.5 px-3 py-1.5 bg-[#222222] hover:bg-[#333333] active:scale-95 transition-all text-xs font-bold rounded-full text-white border border-neutral-800 cursor-pointer"
+                              >
+                                <Clock className="w-3.5 h-3.5" /> History
+                              </button>
+                              {/* Help Icon Button */}
+                              <button
+                                type="button"
+                                aria-label="Pass Help & Support"
+                                onClick={() => setShowHelp(true)}
+                                className="w-8 h-8 flex items-center justify-center bg-[#222222] hover:bg-[#333333] active:scale-95 transition-all rounded-full text-white border border-neutral-800 cursor-pointer"
+                              >
+                                <Phone className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* Transit Filter Pills: Bus(1/1) | Metro | Train */}
+                          <div className="self-start mb-4 flex items-center gap-2 flex-wrap" id="mtc-pill-active-route">
+                            <button
+                              type="button"
+                              onClick={() => setPassTransitFilter('bus')}
+                              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full font-bold text-xs shadow-sm transition-all cursor-pointer ${
+                                passTransitFilter === 'bus'
+                                  ? 'bg-white text-black'
+                                  : 'bg-[#222224] text-slate-300 border border-neutral-800 hover:bg-neutral-800'
+                              }`}
                             >
-                              <Phone className="w-3.5 h-3.5" /> Help
+                              <Bus className="w-3.5 h-3.5 fill-current" />
+                              <span>Bus(1/1)</span>
                             </button>
-                            {/* History Button */}
-                            <button 
-                              onClick={() => setShowHistory(true)}
-                              className="flex items-center gap-1.5 px-3.5 py-1.5 bg-[#222222] hover:bg-[#333333] active:scale-95 transition-all text-xs font-bold rounded-full text-white border border-neutral-800 cursor-pointer"
+
+                            <button
+                              type="button"
+                              onClick={() => setPassTransitFilter('metro')}
+                              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full font-bold text-xs transition-all cursor-pointer ${
+                                passTransitFilter === 'metro'
+                                  ? 'bg-white text-black'
+                                  : 'bg-[#222224] text-slate-300 border border-neutral-800 hover:bg-neutral-800'
+                              }`}
                             >
-                              <Clock className="w-3.5 h-3.5" /> History
+                              <TrainFront className="w-3.5 h-3.5" />
+                              <span>Metro</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => setPassTransitFilter('train')}
+                              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full font-bold text-xs transition-all cursor-pointer ${
+                                passTransitFilter === 'train'
+                                  ? 'bg-white text-black'
+                                  : 'bg-[#222224] text-slate-300 border border-neutral-800 hover:bg-neutral-800'
+                              }`}
+                            >
+                              <TrainFront className="w-3.5 h-3.5" />
+                              <span>Train</span>
                             </button>
                           </div>
-                        </div>
 
-                        {/* Active Bus route indicator pill + pass coverage */}
-                        <div className="self-start mb-4 flex items-center gap-3" id="mtc-pill-active-route">
-                          <div className="flex items-center gap-1.5 bg-white text-black px-3.5 py-1.5 rounded-full font-bold text-xs shadow-sm">
-                            <Bus className="w-3.5 h-3.5 text-black fill-current" />
-                            <span>Bus(1/1)</span>
-                          </div>
-                          <span className="text-xs font-semibold text-slate-300">
-                            {pass.type === 'Diamond' || pass.amount === 2000
-                              ? 'Diamond Pass · AC & All Buses'
-                              : 'Gold Pass · Non-AC Buses'}
-                          </span>
-                        </div>
+                          {/* Active Pass Card OR Coming Soon state for Metro/Train */}
+                          {passTransitFilter === 'bus' ? (
+                            <div className="flex-grow flex items-center justify-center">
+                              <PassCard
+                                pass={pass}
+                                onRenewClick={handleRenewPass}
+                                onPhotoUpload={(url) => setPass((prev) => ({ ...prev, photoUrl: url }))}
+                                isOffline={isOffline}
+                              />
+                            </div>
+                          ) : (
+                            <div className="flex-grow flex flex-col items-center justify-center text-center px-4">
+                              <div className="w-full max-w-[340px] bg-slate-900 border border-slate-800 rounded-[28px] p-6 space-y-3">
+                                <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
+                                  <TrainFront className="w-6 h-6" />
+                                </div>
+                                <h3 className="text-lg font-extrabold text-white">
+                                  {passTransitFilter === 'metro' ? 'Metro Pass' : 'Suburban Train Pass'}
+                                </h3>
+                                <p className="text-xs text-slate-400 leading-relaxed">
+                                  Monthly passes for Chennai {passTransitFilter === 'metro' ? 'Metro' : 'Suburban Rail'} are coming soon.
+                                </p>
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenBuyPass('explore')}
+                                  className="w-full py-3 rounded-2xl bg-[#0066FF] hover:bg-[#0052CC] text-white text-xs font-bold cursor-pointer transition-colors"
+                                >
+                                  Explore Bus Passes
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </motion.div>
 
-                        {/* THE CLASSIC MTC BUS PASS CARD WITH LIVE TIME, HOLOGRAM & PHOTO */}
-                        <div className="flex-grow flex items-center justify-center">
-                          <PassCard 
-                            pass={pass} 
-                            onRenewClick={handleRenewPass}
-                            onPhotoUpload={(url) => setPass(prev => ({ ...prev, photoUrl: url }))}
-                            isOffline={isOffline}
-                          />
-                        </div>
-                      </motion.div>
+                        {/* MULTI-STEP BUY / GET PASS FLOW OVERLAY */}
+                        <AnimatePresence>
+                          {showBuyPassFlow && (
+                            <BuyPassFlow
+                              initialStep={buyFlowInitialStep}
+                              currentPass={pass}
+                              walletBalance={walletBalance}
+                              onTopUpWallet={handleTopUpWallet}
+                              onStepChange={setBuyFlowStep}
+                              onCompletePurchase={handleCompletePassPurchase}
+                              onClose={() => setShowBuyPassFlow(false)}
+                            />
+                          )}
+                        </AnimatePresence>
+                      </div>
                     )}
 
                     {/* 3. LIVE MAP SCREEN TAB */}
@@ -688,13 +829,14 @@ export default function App() {
                   </div>
 
                   {/* FLOATING ANDROID BOTTOM NAVIGATION BAR */}
-                  {!(activeTab === 'profile' && profileOverlayOpen) && (
-                    <FloatingNavbar
-                      activeTab={activeTab}
-                      onChangeTab={setActiveTab}
-                      onOpenScanner={() => setShowScanner(true)}
-                    />
-                  )}
+                  {!(activeTab === 'profile' && profileOverlayOpen) &&
+                    !(activeTab === 'passes' && showBuyPassFlow && buyFlowStep !== 'explore') && (
+                      <FloatingNavbar
+                        activeTab={activeTab}
+                        onChangeTab={setActiveTab}
+                        onOpenScanner={() => setShowScanner(true)}
+                      />
+                    )}
 
                   {/* OVERLAYS & DRAWER COMPONENTS */}
                   <AnimatePresence>
@@ -778,351 +920,6 @@ export default function App() {
                       </motion.div>
                     )}
 
-                    {/* 4. Renew Pass Dialogue Box Modal */}
-                    {showRenewDialog && (
-                      <motion.div 
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        className="absolute inset-0 bg-black/80 backdrop-blur-[4px] z-50 flex items-center justify-center p-4"
-                        onClick={() => setShowRenewDialog(false)}
-                      >
-                        <motion.div
-                          initial={{ scale: 0.95, y: 15 }}
-                          animate={{ scale: 1, y: 0 }}
-                          exit={{ scale: 0.95, y: 15 }}
-                          transition={{ type: 'spring', damping: 25, stiffness: 350 }}
-                          onClick={(e) => e.stopPropagation()}
-                          className="w-full max-w-[380px] bg-slate-900 border border-slate-800 rounded-[32px] p-5 shadow-2xl relative space-y-4 text-slate-100"
-                        >
-                          {/* Close button on top-right */}
-                          <button 
-                            onClick={() => setShowRenewDialog(false)}
-                            className="absolute top-4 right-4 text-slate-400 hover:text-white bg-slate-800/50 hover:bg-slate-800 p-1.5 rounded-full transition-all"
-                          >
-                            <X className="w-4 h-4" />
-                          </button>
-
-                          {/* Header with red shield/calendar accent */}
-                          <div className="flex items-center gap-2.5">
-                            <div className="p-2.5 bg-red-500/10 rounded-2xl border border-red-500/20">
-                              <Calendar className="w-5 h-5 text-red-500" />
-                            </div>
-                            <div>
-                              <h3 className="text-sm font-display font-black tracking-wide uppercase text-slate-100">Renew Transit Pass</h3>
-                              <p className="text-[10px] text-slate-400 font-medium">Verify parameters and upload photo</p>
-                            </div>
-                          </div>
-
-                          <div className="border-t border-slate-800 pt-3 space-y-3.5">
-                            {/* Pass Tier Choice: ₹1000 Gold Pass vs ₹2000 Diamond Pass */}
-                            <div className="space-y-2">
-                              <label className="block text-[11px] uppercase font-bold text-slate-300 tracking-wider">
-                                Select Pass Plan
-                              </label>
-                              <div className="grid grid-cols-2 gap-2.5">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setRenewAmount(1000);
-                                    setRenewError(null);
-                                  }}
-                                  className={`p-3 rounded-2xl border text-left transition-all cursor-pointer active:scale-[0.98] ${
-                                    renewAmount === 1000
-                                      ? 'bg-amber-500/15 border-amber-400 text-white shadow-sm'
-                                      : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700'
-                                  }`}
-                                >
-                                  <div className="flex items-center justify-between gap-1">
-                                    <span className="text-sm font-black tabular-nums text-amber-300">₹1000</span>
-                                    <span className="text-[10px] font-bold uppercase tracking-wide text-amber-200/80">
-                                      Default
-                                    </span>
-                                  </div>
-                                  <p className="text-xs font-bold text-white mt-1">Gold Pass</p>
-                                  <p className="text-[10px] text-slate-400 leading-snug mt-0.5">
-                                    Ordinary, Express &amp; Deluxe (Non-AC)
-                                  </p>
-                                </button>
-
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setRenewAmount(2000);
-                                    setRenewError(null);
-                                  }}
-                                  className={`p-3 rounded-2xl border text-left transition-all cursor-pointer active:scale-[0.98] ${
-                                    renewAmount === 2000
-                                      ? 'bg-slate-200/15 border-slate-200 text-white shadow-sm'
-                                      : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700'
-                                  }`}
-                                >
-                                  <div className="flex items-center justify-between gap-1">
-                                    <span className="text-sm font-black tabular-nums text-slate-100">₹2000</span>
-                                    <span className="text-[10px] font-bold uppercase tracking-wide text-sky-300">
-                                      All Bus
-                                    </span>
-                                  </div>
-                                  <p className="text-xs font-bold text-white mt-1">Diamond Pass</p>
-                                  <p className="text-[10px] text-slate-300 leading-snug mt-0.5">
-                                    AC Volvo, e-Bus &amp; All MTC Buses
-                                  </p>
-                                </button>
-                              </div>
-                            </div>
-
-                            <p className="text-[11px] text-slate-400 leading-relaxed font-medium">
-                              Select or type your customized validity date and upload your confirmation photo to activate the pass.
-                            </p>
-
-                            <div className="space-y-3">
-                              <div className="grid grid-cols-12 gap-2">
-                                {/* Text Input */}
-                                <div className="col-span-8 font-sans">
-                                  <input 
-                                    type="text"
-                                    value={renewDate}
-                                    onChange={(e) => setRenewDate(e.target.value)}
-                                    placeholder="e.g. 01/09/2026"
-                                    className="w-full bg-slate-950 border border-slate-800 text-slate-100 text-xs rounded-xl px-3.5 py-2.5 focus:outline-none focus:border-red-500 font-mono font-bold"
-                                  />
-                                </div>
-
-                                {/* Calendar Picker Wrapper */}
-                                <div className="col-span-4 relative font-sans">
-                                  <input 
-                                    type="date"
-                                    onChange={(e) => {
-                                      if (!e.target.value) return;
-                                      const [year, month, day] = e.target.value.split('-');
-                                      setRenewDate(`${day}/${month}/${year}`);
-                                    }}
-                                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
-                                  />
-                                  <div className="w-full h-full bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-300 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition-all select-none">
-                                    <Calendar className="w-4 h-4 text-red-400" />
-                                    <span>Pick</span>
-                                  </div>
-                                </div>
-                              </div>
-
-                              {/* Quick Date Presets */}
-                              <div className="flex flex-wrap gap-1.5 pt-1">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const d = new Date();
-                                    d.setMonth(d.getMonth() + 1);
-                                    const formatted = d.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
-                                    setRenewDate(formatted);
-                                  }}
-                                  className="text-[10px] px-2.5 py-1.5 bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-300 font-bold rounded-xl transition-all active:scale-95 cursor-pointer"
-                                >
-                                  +1 Month
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const d = new Date();
-                                    d.setMonth(d.getMonth() + 3);
-                                    const formatted = d.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
-                                    setRenewDate(formatted);
-                                  }}
-                                  className="text-[10px] px-2.5 py-1.5 bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-300 font-bold rounded-xl transition-all active:scale-95 cursor-pointer"
-                                >
-                                  +3 Months
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const d = new Date();
-                                    d.setFullYear(d.getFullYear() + 1);
-                                    const formatted = d.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
-                                    setRenewDate(formatted);
-                                  }}
-                                  className="text-[10px] px-2.5 py-1.5 bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-300 font-bold rounded-xl transition-all active:scale-95 cursor-pointer"
-                                >
-                                  +1 Year
-                                </button>
-                              </div>
-                            </div>
-
-                            {/* Required Portrait Photo Upload section for renewal confirmation */}
-                            <div className="border-t border-slate-800 pt-3.5 space-y-2.5">
-                              <label className="block text-[11px] uppercase font-bold text-slate-300 tracking-wider">
-                                Required Photo Confirmation
-                              </label>
-                              <p className="text-[10px] text-slate-400 leading-normal">
-                                Upload a photo of yourself to give confirmation and associate it with this active transit pass.
-                              </p>
-
-                              <div className="flex items-center gap-3">
-                                <button 
-                                  type="button"
-                                  onClick={() => document.getElementById('renew-modal-photo-input')?.click()}
-                                  className="w-16 h-16 rounded-xl bg-slate-950 border border-slate-800 hover:border-red-500/50 flex flex-col items-center justify-center cursor-pointer transition-colors overflow-hidden shrink-0 relative group"
-                                  title="Upload Portrait Photo"
-                                >
-                                  {renewPhotoUrl ? (
-                                    <img 
-                                      src={renewPhotoUrl} 
-                                      alt="Profile Preview" 
-                                      className="w-full h-full object-cover"
-                                      referrerPolicy="no-referrer"
-                                    />
-                                  ) : (
-                                    <div className="flex flex-col items-center justify-center text-slate-500">
-                                      <Upload className="w-5 h-5 text-slate-400 mb-0.5" />
-                                      <span className="text-[7px] font-black uppercase tracking-wider text-center leading-none">Upload</span>
-                                    </div>
-                                  )}
-                                  {renewPhotoUrl && (
-                                    <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-                                      <Camera className="w-4 h-4 text-white" />
-                                    </div>
-                                  )}
-                                </button>
-
-                                <div className="flex-1 min-h-[64px] flex flex-col justify-center">
-                                  {renewPhotoUrl ? (
-                                    <div className="space-y-1">
-                                      <span className="text-[9px] font-mono font-bold text-emerald-400 flex items-center gap-1 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-md w-fit">
-                                        <CheckCircle2 className="w-3 h-3 text-emerald-400" /> PHOTO CONFIRMED
-                                      </span>
-                                      <button 
-                                        type="button"
-                                        onClick={() => setRenewPhotoUrl('')}
-                                        className="text-[10px] text-red-400 hover:text-red-300 font-bold underline cursor-pointer block"
-                                      >
-                                        Remove/Change
-                                      </button>
-                                    </div>
-                                  ) : (
-                                    <div className="text-[9.5px] text-amber-400 flex items-start gap-1.5 bg-amber-500/5 border border-amber-500/10 p-2 rounded-xl">
-                                      <AlertCircle className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
-                                      <span>Please upload a portrait image to proceed with verification & activation.</span>
-                                    </div>
-                                  )}
-                                </div>
-                              </div>
-
-                              <input 
-                                id="renew-modal-photo-input"
-                                type="file" 
-                                accept="image/*"
-                                className="hidden"
-                                onChange={(e) => {
-                                  const file = e.target.files?.[0];
-                                  if (file) {
-                                    const reader = new FileReader();
-                                    reader.onload = (event) => {
-                                      if (event.target?.result) {
-                                        setRenewPhotoUrl(event.target.result as string);
-                                      }
-                                    };
-                                    reader.readAsDataURL(file);
-                                  }
-                                }}
-                              />
-                            </div>
-                          </div>
-
-                          {renewError && (
-                            <div className="bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs p-3 rounded-xl space-y-2 font-sans">
-                              <p className="font-bold flex items-center gap-1"><AlertCircle className="w-3.5 h-3.5 text-rose-400" /> Insufficient Wallet Balance</p>
-                              <p className="text-[10.5px] leading-relaxed text-slate-300">{renewError}</p>
-                              <div className="flex flex-wrap items-center gap-3 pt-0.5">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const shortfall = Math.max(1000, renewAmount - walletBalance);
-                                    setWalletBalance(prev => prev + shortfall);
-                                    const topUpTx: WalletTransaction = {
-                                      id: 'tx-' + Date.now(),
-                                      type: 'Top Up',
-                                      amount: shortfall,
-                                      timestamp: new Date().toLocaleDateString('en-IN') + ' ' + new Date().toLocaleTimeString('en-IN', { hour12: false }),
-                                      description: 'Instant Wallet Top Up'
-                                    };
-                                    setWalletTransactions(prev => [...prev, topUpTx]);
-                                    setRenewError(null);
-                                  }}
-                                  className="text-xs text-emerald-400 hover:underline font-bold cursor-pointer"
-                                >
-                                  + Quick Top Up ₹{Math.max(1000, renewAmount - walletBalance)}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setShowRenewDialog(false);
-                                    setActiveTab('wallet');
-                                  }}
-                                  className="text-xs text-amber-400 hover:underline font-bold cursor-pointer"
-                                >
-                                  Open Wallet Tab ➔
-                                </button>
-                              </div>
-                            </div>
-                          )}
-
-                          {/* Final Action Button */}
-                          <div className="pt-2">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (walletBalance < renewAmount) {
-                                  setRenewError(`Your e-wallet balance (₹${walletBalance}) is insufficient for this ₹${renewAmount} ${renewAmount === 2000 ? 'Diamond Pass' : 'Gold Pass'} renewal.`);
-                                  return;
-                                }
-
-                                // Deduct selected plan amount (₹1000 Gold or ₹2000 Diamond)
-                                setWalletBalance(prev => prev - renewAmount);
-
-                                const nextType = renewAmount === 2000 ? 'Diamond' : 'General';
-
-                                // Create Wallet ledger entry
-                                const newTx: WalletTransaction = {
-                                  id: 'tx-' + Date.now(),
-                                  type: 'Deduction',
-                                  amount: renewAmount,
-                                  timestamp: new Date().toLocaleDateString('en-IN') + ' ' + new Date().toLocaleTimeString('en-IN', { hour12: false }),
-                                  description: renewAmount === 2000
-                                    ? 'Pass Renewal (Diamond Pass - AC & All Buses)'
-                                    : 'Pass Renewal (Gold Pass - ₹1000)'
-                                };
-                                setWalletTransactions(prev => [...prev, newTx]);
-
-                                const updated = {
-                                  ...pass,
-                                  type: nextType as typeof pass.type,
-                                  amount: renewAmount,
-                                  passNo: String(Math.floor(100000 + Math.random() * 900000)),
-                                  validTo: renewDate,
-                                  photoUrl: renewPhotoUrl,
-                                  activatedAt: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ' ' + new Date().toLocaleTimeString('en-US', { hour12: false }),
-                                  status: 'Active' as const
-                                };
-                                setPass(updated);
-                                setShowRenewDialog(false);
-                                setShowRenewalBanner(true);
-                                setTimeout(() => {
-                                  setShowRenewalBanner(false);
-                                }, 4000);
-                              }}
-                              className={`w-full py-3.5 rounded-2xl text-white text-sm font-bold uppercase tracking-wider shadow-lg active:scale-[0.98] transition-all cursor-pointer text-center ${
-                                renewAmount === 2000
-                                  ? 'bg-gradient-to-r from-slate-600 via-slate-700 to-slate-800 hover:from-slate-500 hover:to-slate-700 border border-slate-400/40'
-                                  : 'bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500'
-                              }`}
-                            >
-                              {renewAmount === 2000
-                                ? 'Activate ₹2000 Diamond Pass'
-                                : 'Activate ₹1000 Gold Pass'}
-                            </button>
-                          </div>
-                        </motion.div>
-                      </motion.div>
-                    )}
                   </AnimatePresence>
                 </>
               )}
