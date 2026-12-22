@@ -1030,12 +1030,14 @@ export default function PassCard({
                 </span>
               </div>
 
-              {/* Center: Officer Signature + 3D MTC Wax Seal */}
+              {/* Center: Officer Signature + 3D MTC Wax Seal + Pass Activated! Sticker */}
               <div className="relative flex flex-col items-center justify-end shrink-0 w-[132px] h-[64px]">
                 {/* Handwritten signature overlapping top-left of seal */}
                 <div
                   className={`pointer-events-none ${
-                    isDiamond ? 'absolute -top-[26px] -left-1 z-20' : 'absolute -top-[42px] left-1 z-0'
+                    !isDiamond || validityInfo.isActive
+                      ? `absolute -top-[42px] left-1 ${isDiamond ? 'z-20' : 'z-0'}`
+                      : 'absolute -top-[26px] -left-1 z-20'
                   }`}
                 >
                   <OfficerSignatureSvg />
@@ -1047,7 +1049,7 @@ export default function PassCard({
                   onClick={handleSealTap}
                   title="Tap MTC Seal to verify pass authenticity"
                   className={`left-1/2 -translate-x-1/2 z-10 cursor-pointer transition-transform duration-150 outline-none ${
-                    isDiamond ? 'absolute -bottom-2' : 'absolute -top-[28px]'
+                    !isDiamond || validityInfo.isActive ? 'absolute -top-[28px]' : 'absolute -bottom-2'
                   } ${sealPressed ? 'scale-90' : 'hover:scale-105 active:scale-95'}`}
                 >
                   <WaxSealMtcSvg
@@ -1057,8 +1059,8 @@ export default function PassCard({
                   />
                 </button>
 
-                {/* Gold Pass: Tilted royal-blue "Pass Activated!" sticker */}
-                {!isDiamond && (
+                {/* Tilted royal-blue "Pass Activated!" sticker (shown on Gold Pass, and on Diamond ₹2000 Pass while unexpired) */}
+                {(!isDiamond || validityInfo.isActive) && (
                   <button
                     type="button"
                     id="activation-pill-badge"
